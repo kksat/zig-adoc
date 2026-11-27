@@ -37,4 +37,4 @@ adoc --metadata-dump      # print the metadata dump JSON
 
 ## License
 
-Apache License 2.0 — same as zig-cel.
+GNU General Public License v3.0 — same as ansible-core.
