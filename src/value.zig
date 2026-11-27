@@ -64,6 +64,8 @@ pub const Map = struct {
 
 /// A documentation value. Mirrors what PyYAML's safe constructor produces for
 /// plugin docs: null, bool, int, float, str, list, and string-keyed dict.
+/// `timestamp` models PyYAML's datetime resolution: such values make the
+/// downstream `json.dumps` fail, so the JSON writer rejects them.
 /// All storage is caller-owned (typically an arena); nothing is freed.
 pub const Value = union(enum) {
     null,
@@ -73,6 +75,7 @@ pub const Value = union(enum) {
     string: []const u8,
     list: []const Value,
     map: *Map,
+    timestamp: []const u8,
 
     pub fn newMap(a: Allocator) !Value {
         const m = try a.create(Map);
@@ -116,6 +119,7 @@ pub fn writeJson(writer: *std.Io.Writer, v: Value, depth: usize) std.Io.Writer.E
         .bool => |b| try writer.writeAll(if (b) "true" else "false"),
         .int => |i| try writer.printInt(i, 10, .lower, .{ .fill = ' ', .width = 0 }),
         .float => |f| try writeFloat(writer, f),
+        .timestamp => return error.WriteFailed,
         .string => |s| try writeJsonString(writer, s),
         .list => |items| {
             if (items.len == 0) {
