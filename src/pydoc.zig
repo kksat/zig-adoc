@@ -1065,3 +1065,76 @@ test "comments and continuations between statements" {
     try testing.expect(!d.aborted);
     try testing.expectEqualStrings("\ndoc here\n", d.documentation.text.?);
 }
+
+/// Extract string-literal class attributes (e.g. `DOCUMENTATION = r"""..."""`
+/// inside `class ModuleDocFragment:`). Doc fragments keep their YAML in
+/// class attributes; the fragment loader reads them with getattr.
+pub fn extractClassStringAttrs(a: Allocator, source: []const u8, class_name: []const u8) Error!std.StringHashMap([]const u8) {
+    var result = std.StringHashMap([]const u8).init(a);
+    var src = source;
+    if (std.mem.startsWith(u8, src, "\xEF\xBB\xBF")) src = src[3..];
+    var p = PyParser{ .a = a, .src = src, .pos = 0, .line = 1 };
+
+    // Find the class definition line.
+    var class_indent: ?usize = null;
+    while (true) {
+        p.skipBlankAndComments() catch return result;
+        if (p.eof()) return result;
+        const indent = p.lineIndent();
+        const line_start = p.pos;
+        const line_end = std.mem.indexOfScalarPos(u8, p.src, p.pos, '\n') orelse p.src.len;
+        const line = std.mem.trim(u8, p.src[line_start..line_end], " \t\r");
+        if (std.mem.startsWith(u8, line, "class ")) {
+            const rest = line[6..];
+            const name_end = std.mem.indexOfScalar(u8, rest, '(') orelse (std.mem.indexOfScalar(u8, rest, ':') orelse rest.len);
+            const cname = std.mem.trim(u8, rest[0..name_end], " \t");
+            if (std.mem.eql(u8, cname, class_name)) {
+                class_indent = indent;
+                p.pos = line_end;
+                if (p.pos < p.src.len) p.adv();
+                break;
+            }
+        }
+        p.skipLogicalLine() catch return result;
+    }
+    const c_indent = class_indent.?;
+
+    // Scan the class body: statements at exactly the body's base indent.
+    var body_indent: ?usize = null;
+    while (true) {
+        p.skipBlankAndComments() catch return result;
+        if (p.eof()) return result;
+        const indent = p.lineIndent();
+        if (indent <= c_indent) return result;
+        if (body_indent == null) body_indent = indent;
+        if (indent != body_indent.?) {
+            p.skipLogicalLine() catch return result;
+            continue;
+        }
+
+        // NAME = <string literal> at body indent?
+        const save = p.pos;
+        if (p.eof() or !isIdentStart(p.peek())) {
+            p.skipLogicalLine() catch return result;
+            continue;
+        }
+        const name = p.readName() catch unreachable;
+        p.skipSpaces();
+        if (!p.eof() and p.peek() == '=' and p.peekAt(1) != '=') {
+            p.adv();
+            p.skipSpaces();
+            const val = p.parseStringExpression() catch {
+                p.pos = save;
+                p.skipLogicalLine() catch return result;
+                continue;
+            };
+            switch (val) {
+                .string => |s| try result.put(name, s),
+                else => {},
+            }
+        } else {
+            p.pos = save;
+        }
+        p.skipLogicalLine() catch return result;
+    }
+}

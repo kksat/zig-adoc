@@ -77,6 +77,10 @@ pub fn main(init: std.process.Init) !void {
         try runList(init, &opts);
         return;
     }
+    if (opts.dump) {
+        try runDump(init, &opts);
+        return;
+    }
     if (!opts.dump) {
         std.debug.print("{s}", .{usage});
         std.process.exit(2);
@@ -123,4 +127,41 @@ fn runList(init: std.process.Init, opts: *Options) !void {
 
 fn lessThanStr(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.order(u8, x, y) == .lt;
+}
+
+fn runDump(init: std.process.Init, opts: *Options) !void {
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = init.io;
+
+    const home = opts.ansible_home orelse {
+        std.debug.print("error: --ansible-home is required\n", .{});
+        std.process.exit(2);
+    };
+    var roots: std.ArrayList([]const u8) = .empty;
+    if (opts.collections_path) |cp| {
+        var it = std.mem.splitScalar(u8, cp, ':');
+        while (it.next()) |p| {
+            if (p.len > 0) try roots.append(a, p);
+        }
+    }
+
+    const value = adoc.dump.dump(.{
+        .a = a,
+        .io = io,
+        .ansible_home = home,
+        .collections_paths = roots.items,
+    }, .{ .no_fail_on_errors = opts.no_fail_on_errors }) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Failed => {
+            std.debug.print("error: a plugin failed and --no-fail-on-errors was not given\n", .{});
+            std.process.exit(1);
+        },
+    };
+
+    const json = try value.toJson(a);
+    var stdout = std.Io.File.stdout();
+    try stdout.writeStreamingAll(io, json);
+    try stdout.writeStreamingAll(io, "\n");
 }

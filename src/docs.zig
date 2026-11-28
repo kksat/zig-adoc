@@ -1,0 +1,539 @@
+//! Per-plugin documentation assembly: docstring reading, YAML parsing,
+//! doc-fragment resolution and merging, version/collection decoration, and
+//! the `{"doc", "examples", "return", "metadata"}` combination — mirroring
+//! `ansible.utils.plugin_docs` and `DocCLI._combine_plugin_doc`.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const fsio = @import("fsio.zig");
+const model = @import("model.zig");
+const value_mod = @import("value.zig");
+const yaml = @import("yaml.zig");
+const pydoc = @import("pydoc.zig");
+const plugins_mod = @import("plugins.zig");
+const Value = value_mod.Value;
+const Map = value_mod.Map;
+const PluginType = model.PluginType;
+const Registry = plugins_mod.Registry;
+
+pub const Error = error{
+    OutOfMemory,
+    /// Plugin resolution failed (missing): the plugin is skipped from the
+    /// dump with a warning, like ansible-doc.
+    NotFound,
+    /// Plugin was removed (tombstoned).
+    Removed,
+    /// A plugin failed and --no-fail-on-errors was not given: the whole
+    /// dump fails, like ansible-doc.
+    Failed,
+};
+
+pub const Entry = union(enum) {
+    /// Full docs for the plugin.
+    docs: Value,
+    /// Error description (--no-fail-on-errors mode).
+    failed: []const u8,
+};
+
+pub const Options = struct {
+    /// Mirror of ansible-doc --no-fail-on-errors: report errors inside the
+    /// JSON instead of failing the dump.
+    no_fail_on_errors: bool = false,
+};
+
+pub fn getPluginDocs(
+    a: Allocator,
+    io: std.Io,
+    registry: *Registry,
+    ptype: PluginType,
+    name: []const u8,
+    opts: Options,
+) Error!Entry {
+    const resolved = registry.resolve(ptype, name) catch |e| switch (e) {
+        error.NotFound => return error.NotFound,
+        error.Removed => return error.Removed,
+        else => return error.OutOfMemory,
+    };
+
+    // Docfile: the plugin file, or an adjacent sidecar for non-doc
+    // extensions (e.g. .ps1 modules documented in .yml).
+    var docfile = resolved.path;
+    const ext = std.fs.path.extension(docfile);
+    if (!std.mem.eql(u8, ext, ".py") and !std.mem.eql(u8, ext, ".yml") and !std.mem.eql(u8, ext, ".yaml")) {
+        const base = lastSegment(resolved.fqcn);
+        const adjacent = adjacentDocfile(a, io, docfile, base) orelse {
+            return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} cannot contain DOCUMENTATION nor does it have a companion documentation file", .{resolved.fqcn});
+        };
+        docfile = adjacent;
+    }
+
+    // Read docstrings.
+    var strings = readDocstrings(a, io, docfile) catch {
+        return errEntry(a, opts, "Missing documentation or could not parse documentation: Unable to parse documentation in python file '{s}'", .{docfile});
+    };
+
+    // DOCUMENTATION: literal or YAML-parsed text.
+    var doc: ?Value = null;
+    if (strings.documentation.literal) |lit| {
+        doc = lit;
+    } else if (strings.documentation.text) |text| {
+        doc = yaml.parse(a, text) catch null;
+    }
+
+    // No doc in the primary file: try adjacent docfiles (jinja2 plugins
+    // document functions in <name>.yml sidecars next to the source file).
+    if (doc == null or doc.? == .null) {
+        const base = lastSegment(resolved.fqcn);
+        if (adjacentDocfiles(a, io, docfile, base)) |candidates| {
+            for (candidates) |cand| {
+                const adj_strings = readDocstrings(a, io, cand) catch continue;
+                var adj_doc: ?Value = null;
+                if (adj_strings.documentation.literal) |lit| {
+                    adj_doc = lit;
+                } else if (adj_strings.documentation.text) |text| {
+                    adj_doc = yaml.parse(a, text) catch null;
+                }
+                if (adj_doc != null and adj_doc.? != .null) {
+                    doc = adj_doc;
+                    docfile = cand;
+                    strings = adj_strings;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (doc == null or doc.? == .null) {
+        return errEntry(a, opts, "Missing documentation or could not parse documentation: No documentation available for {s} ({s})", .{ resolved.fqcn, docfile });
+    }
+    if (doc.?.asMap() == null) {
+        return errEntry(a, opts, "Missing documentation or could not parse documentation: DOCUMENTATION for {s} is not a mapping", .{resolved.fqcn});
+    }
+
+    const is_module = ptype == .module;
+
+    // Decorate with the plugin's collection, then merge fragments.
+    decorateVersions(a, doc.?, resolved.collection, is_module, false) catch return error.OutOfMemory;
+    addFragments(a, io, registry, doc.?, docfile, is_module) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return errEntry(a, opts, "Missing documentation or could not parse documentation: {s}", .{fragError(e)}),
+    };
+
+    // RETURN.
+    var returndocs: Value = Value.null;
+    if (strings.returndocs.literal) |lit| {
+        returndocs = lit;
+    } else if (strings.returndocs.text) |text| {
+        if (yaml.parse(a, text) catch null) |v| {
+            returndocs = v;
+            if (returndocs.asMap() != null) {
+                decorateVersions(a, returndocs, resolved.collection, is_module, true) catch return error.OutOfMemory;
+            }
+        }
+    }
+
+    // METADATA (ANSIBLE_METADATA).
+    var metadata: Value = Value.null;
+    if (strings.metadata.literal) |lit| {
+        metadata = lit;
+    } else if (strings.metadata.text) |text| {
+        if (yaml.parse(a, text) catch null) |v| metadata = v;
+    }
+
+    // examples: raw text.
+    var examples: Value = Value.null;
+    if (strings.examples.text) |t| examples = Value{ .string = t };
+    if (strings.examples.literal) |lit| examples = lit;
+
+    // Extra data on the doc.
+    const dm = doc.?.asMap().?;
+    dm.put(a, "filename", Value{ .string = docfile }) catch return error.OutOfMemory;
+    dm.put(a, "collection", Value{ .string = resolved.collection }) catch return error.OutOfMemory;
+    dm.put(a, "plugin_name", Value{ .string = resolved.fqcn }) catch return error.OutOfMemory;
+    if (is_module) {
+        const has_action = registry.hasAction(resolved.fqcn);
+        dm.put(a, "has_action", Value{ .bool = has_action }) catch return error.OutOfMemory;
+    }
+
+    // Combine.
+    const combined = try Value.newMap(a);
+    const cm = combined.asMap().?;
+    try cm.put(a, "doc", doc.?);
+    try cm.put(a, "examples", examples);
+    try cm.put(a, "return", returndocs);
+    try cm.put(a, "metadata", metadata);
+
+    // JSON serialization check (mirrors the json_dump try in ansible-doc;
+    // only performed in no-fail mode, otherwise the caller's write fails).
+    if (opts.no_fail_on_errors) {
+        var aw: std.Io.Writer.Allocating = .init(a);
+        value_mod.writeJson(&aw.writer, combined, 0) catch {
+            return errEntry(a, opts, "Cannot serialize documentation as JSON: Object of type {s} is not JSON serializable", .{"timestamp"});
+        };
+        aw.deinit();
+    }
+
+    return .{ .docs = combined };
+}
+
+fn errEntry(a: Allocator, opts: Options, comptime fmt: []const u8, args: anytype) Error!Entry {
+    if (!opts.no_fail_on_errors) return error.Failed;
+    const msg = std.fmt.allocPrint(a, fmt, args) catch return error.OutOfMemory;
+    return .{ .failed = msg };
+}
+
+fn lastSegment(fqcn: []const u8) []const u8 {
+    if (std.mem.lastIndexOfScalar(u8, fqcn, '.')) |i| return fqcn[i + 1 ..];
+    return fqcn;
+}
+
+fn adjacentDocfile(a: Allocator, io: std.Io, path: []const u8, base: []const u8) ?[]const u8 {
+    const dir = std.fs.path.dirname(path) orelse ".";
+    const yml = std.fmt.allocPrint(a, "{s}/{s}.yml", .{ dir, base }) catch return null;
+    if (fsio.fileExists(io, yml)) return yml;
+    const yaml_p = std.fmt.allocPrint(a, "{s}/{s}.yaml", .{ dir, base }) catch return null;
+    if (fsio.fileExists(io, yaml_p)) return yaml_p;
+    return null;
+}
+
+fn adjacentDocfiles(a: Allocator, io: std.Io, path: []const u8, base: []const u8) ?[]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    const dir = std.fs.path.dirname(path) orelse ".";
+    const yml = std.fmt.allocPrint(a, "{s}/{s}.yml", .{ dir, base }) catch return null;
+    if (fsio.fileExists(io, yml)) out.append(a, yml) catch {};
+    const yaml_p = std.fmt.allocPrint(a, "{s}/{s}.yaml", .{ dir, base }) catch return null;
+    if (fsio.fileExists(io, yaml_p)) out.append(a, yaml_p) catch {};
+    if (out.items.len == 0) return null;
+    return out.items;
+}
+
+/// read_docstring: python files via pydoc extraction, yml sidecars parsed as
+/// whole YAML documents with the four top-level keys.
+fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !pydoc.Docstrings {
+    const ext = std.fs.path.extension(path);
+    if (std.mem.eql(u8, ext, ".yml") or std.mem.eql(u8, ext, ".yaml")) {
+        const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
+        var result = pydoc.Docstrings{};
+        if (yaml.parse(a, text) catch null) |v| {
+            if (v.asMap()) |m| {
+                if (m.get("DOCUMENTATION")) |d| {
+                    if (d == .string) {
+                        result.documentation.text = d.str();
+                    } else {
+                        result.documentation.literal = d;
+                    }
+                }
+                if (m.get("EXAMPLES")) |e| {
+                    if (e == .string) {
+                        result.examples.text = e.str();
+                    } else {
+                        result.examples.literal = e;
+                    }
+                }
+                if (m.get("RETURN")) |r| {
+                    if (r == .string) {
+                        result.returndocs.text = r.str();
+                    } else {
+                        result.returndocs.literal = r;
+                    }
+                }
+                if (m.get("ANSIBLE_METADATA")) |md| {
+                    if (md == .string) {
+                        result.metadata.text = md.str();
+                    } else {
+                        result.metadata.literal = md;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+    const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
+    return pydoc.extract(a, text);
+}
+
+// ----------------------------------------------------------------------
+// add_collection_to_versions_and_dates
+// ----------------------------------------------------------------------
+
+fn decorateVersions(a: Allocator, fragment: Value, collection_name: []const u8, is_module: bool, return_docs: bool) !void {
+    const m = fragment.asMap() orelse return;
+    if (return_docs) {
+        for (m.entries.items) |e| {
+            try decorateReturnValue(a, e.value, collection_name);
+        }
+        return;
+    }
+
+    if (m.get("version_added") != null) {
+        if (!m.contains("version_added_collection")) {
+            try m.put(a, "version_added_collection", Value{ .string = collection_name });
+        }
+    }
+    if (m.get("deprecated")) |dep| {
+        try decorateDeprecation(a, dep, collection_name, true, is_module);
+    }
+    if (m.get("options")) |options| {
+        try decorateOptions(a, options, collection_name, is_module);
+    }
+    if (m.get("attributes")) |attributes| {
+        if (attributes.asMap()) |am| {
+            for (am.entries.items) |e| {
+                try decorateSpecifier(a, e.value, collection_name);
+            }
+        }
+    }
+}
+
+fn decorateReturnValue(a: Allocator, v: Value, collection_name: []const u8) !void {
+    const m = v.asMap() orelse return;
+    if (m.get("version_added") != null and !m.contains("version_added_collection")) {
+        try m.put(a, "version_added_collection", Value{ .string = collection_name });
+    }
+    if (m.get("contains")) |contains| {
+        if (contains.asMap()) |cm| {
+            for (cm.entries.items) |e| {
+                try decorateReturnValue(a, e.value, collection_name);
+            }
+        }
+    }
+}
+
+fn decorateOptions(a: Allocator, options: Value, collection_name: []const u8, is_module: bool) !void {
+    const m = options.asMap() orelse return;
+    for (m.entries.items) |e| {
+        const om = e.value.asMap() orelse continue;
+        if (om.get("version_added") != null and !om.contains("version_added_collection")) {
+            try om.put(a, "version_added_collection", Value{ .string = collection_name });
+        }
+        if (!is_module) {
+            for ([_][]const u8{ "env", "ini", "vars" }) |key| {
+                if (om.get(key)) |list| {
+                    if (list == .list) {
+                        for (list.list) |item| {
+                            try decorateSpecifier(a, item, collection_name);
+                        }
+                    }
+                }
+            }
+            if (om.get("deprecated")) |dep| {
+                try decorateDeprecation(a, dep, collection_name, false, is_module);
+            }
+        }
+        if (om.get("suboptions")) |sub| {
+            try decorateOptions(a, sub, collection_name, is_module);
+        }
+    }
+}
+
+/// An option / attribute / env-ini-vars specifier map.
+fn decorateSpecifier(a: Allocator, v: Value, collection_name: []const u8) !void {
+    const m = v.asMap() orelse return;
+    if (m.get("version_added") != null and !m.contains("version_added_collection")) {
+        try m.put(a, "version_added_collection", Value{ .string = collection_name });
+    }
+    if (m.get("deprecated")) |dep| {
+        try decorateDeprecation(a, dep, collection_name, false, false);
+    }
+}
+
+fn decorateDeprecation(a: Allocator, dep: Value, collection_name: []const u8, top_level: bool, is_module: bool) !void {
+    const m = dep.asMap() orelse return;
+    if ((is_module or top_level) and m.get("removed_in") != null) {
+        if (!m.contains("removed_from_collection")) {
+            try m.put(a, "removed_from_collection", Value{ .string = collection_name });
+        }
+    }
+    if (m.get("removed_at_date") != null) {
+        if (!m.contains("removed_from_collection")) {
+            try m.put(a, "removed_from_collection", Value{ .string = collection_name });
+        }
+    }
+    if (!(is_module or top_level) and m.get("version") != null) {
+        if (!m.contains("collection_name")) {
+            try m.put(a, "collection_name", Value{ .string = collection_name });
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// add_fragments
+// ----------------------------------------------------------------------
+
+pub const FragmentError = error{
+    UnknownFragment,
+    MissingOptionsOrAttributes,
+    MergeTypeMismatch,
+    OutOfMemory,
+};
+
+fn fragError(e: FragmentError) []const u8 {
+    return switch (e) {
+        error.UnknownFragment => "unknown doc_fragment(s)",
+        error.MissingOptionsOrAttributes => "missing options or attributes in fragment, possibly misformatted",
+        error.MergeTypeMismatch => "attempt to extend a documentation fragment, invalid type",
+        error.OutOfMemory => "out of memory",
+    };
+}
+
+fn addFragments(a: Allocator, io: std.Io, registry: *Registry, doc: Value, filename: []const u8, is_module: bool) FragmentError!void {
+    const dm = doc.asMap() orelse return;
+    const edf = dm.get("extends_documentation_fragment") orelse return;
+    dm.remove("extends_documentation_fragment");
+
+    var slugs: std.ArrayList([]const u8) = .empty;
+    switch (edf) {
+        .string => |s| {
+            var it = std.mem.splitScalar(u8, s, ',');
+            while (it.next()) |part| {
+                slugs.append(a, std.mem.trim(u8, part, " \t")) catch return error.OutOfMemory;
+            }
+        },
+        .list => |items| {
+            for (items) |item| {
+                if (item.str()) |s| {
+                    slugs.append(a, s) catch return error.OutOfMemory;
+                }
+            }
+        },
+        .null => return,
+        else => return,
+    }
+
+    for (slugs.items) |slug| {
+        const frag_info = registry.findFragment(slug) orelse return error.UnknownFragment;
+
+        // Read the fragment module's docstrings: fragments keep their YAML
+        // in class attributes of ModuleDocFragment. `name.VAR` references
+        // pick a specific attribute (uppercased).
+        var fragment: ?Value = null;
+        var have_attr = false;
+        if (fsio.readFile(a, io, frag_info.path, 8 << 20)) |source| {
+            var attrs = pydoc.extractClassStringAttrs(a, source, "ModuleDocFragment") catch return error.OutOfMemory;
+            if (attrs.get(frag_info.var_name)) |text| {
+                have_attr = true;
+                fragment = yaml.parse(a, text) catch return error.UnknownFragment;
+            }
+        }
+        if (!have_attr and !std.mem.eql(u8, frag_info.var_name, "DOCUMENTATION")) {
+            return error.UnknownFragment;
+        }
+        const frag = fragment orelse blk: {
+            // '{}' fallback: fails the options/attributes check below
+            break :blk try Value.newMap(a);
+        };
+        const fm = frag.asMap() orelse return error.MissingOptionsOrAttributes;
+
+        // Decorate with the fragment's own collection.
+        decorateVersions(a, frag, frag_info.collection, is_module, false) catch return error.OutOfMemory;
+
+        // notes / seealso are appended, not merged.
+        if (fm.get("notes")) |notes| {
+            fm.remove("notes");
+            if (notes != .null and !(notes == .list and notes.list.len == 0)) {
+                const existing = dm.get("notes") orelse Value{ .list = &.{} };
+                var merged: std.ArrayList(Value) = .empty;
+                if (existing == .list) {
+                    merged.appendSlice(a, existing.list) catch return error.OutOfMemory;
+                }
+                if (notes == .list) {
+                    merged.appendSlice(a, notes.list) catch return error.OutOfMemory;
+                }
+                dm.put(a, "notes", Value{ .list = merged.items }) catch return error.OutOfMemory;
+            }
+        }
+        if (fm.get("seealso")) |seealso| {
+            fm.remove("seealso");
+            if (seealso != .null and !(seealso == .list and seealso.list.len == 0)) {
+                const existing = dm.get("seealso") orelse Value{ .list = &.{} };
+                var merged: std.ArrayList(Value) = .empty;
+                if (existing == .list) {
+                    merged.appendSlice(a, existing.list) catch return error.OutOfMemory;
+                }
+                if (seealso == .list) {
+                    merged.appendSlice(a, seealso.list) catch return error.OutOfMemory;
+                }
+                dm.put(a, "seealso", Value{ .list = merged.items }) catch return error.OutOfMemory;
+            }
+        }
+
+        if (fm.get("options") == null and fm.get("attributes") == null) {
+            return error.MissingOptionsOrAttributes;
+        }
+
+        for ([_][]const u8{ "options", "attributes" }) |doc_key| {
+            if (fm.get(doc_key)) |frag_part| {
+                fm.remove(doc_key);
+                if (dm.get(doc_key)) |doc_part| {
+                    mergeFragment(a, doc_part.asMap() orelse return error.MergeTypeMismatch, frag_part) catch |e| switch (e) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => return error.MergeTypeMismatch,
+                    };
+                } else {
+                    dm.put(a, doc_key, frag_part) catch return error.OutOfMemory;
+                }
+            }
+        }
+
+        mergeFragment(a, dm, frag) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.MergeTypeMismatch,
+        };
+    }
+    _ = filename;
+}
+
+/// merge_fragment(target, source): nested maps merge with target winning,
+/// lists union+sort, scalars collide (error).
+fn mergeFragment(a: Allocator, target: *Map, source: Value) !void {
+    const sm = source.asMap() orelse return error.TypeMismatch;
+    for (sm.entries.items) |e| {
+        if (target.get(e.key)) |tval| {
+            if (tval.asMap() != null) {
+                // value.update(target[key]): nested target entries win.
+                const sv = e.value;
+                const svm = sv.asMap() orelse return error.TypeMismatch;
+                // copy target's entries over the source's
+                const tm = tval.asMap().?;
+                for (tm.entries.items) |te| {
+                    try svm.put(a, te.key, te.value);
+                }
+                try target.put(a, e.key, sv);
+            } else if (tval == .list) {
+                const sv = e.value;
+                if (sv != .list) return error.TypeMismatch;
+                const merged = try sortedUnion(a, sv.list, tval.list);
+                try target.put(a, e.key, merged);
+            } else {
+                return error.TypeMismatch;
+            }
+        } else {
+            try target.put(a, e.key, e.value);
+        }
+    }
+}
+
+/// sorted(frozenset(a + b)) with python string ordering.
+fn sortedUnion(a: Allocator, xs: []const Value, ys: []const Value) !Value {
+    var out: std.ArrayList(Value) = .empty;
+    outer: for (xs) |x| {
+        const xs_ = x.str() orelse continue;
+        for (out.items) |seen| {
+            if (std.mem.eql(u8, seen.str() orelse "", xs_)) continue :outer;
+        }
+        try out.append(a, x);
+    }
+    outer2: for (ys) |y| {
+        const ys_ = y.str() orelse continue;
+        for (out.items) |seen| {
+            if (std.mem.eql(u8, seen.str() orelse "", ys_)) continue :outer2;
+        }
+        try out.append(a, y);
+    }
+    std.sort.insertion(Value, out.items, {}, struct {
+        fn lt(_: void, x: Value, y: Value) bool {
+            return std.mem.order(u8, x.str() orelse "", y.str() orelse "") == .lt;
+        }
+    }.lt);
+    return Value{ .list = out.items };
+}

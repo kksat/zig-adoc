@@ -9,6 +9,10 @@ pub const fsio = @import("fsio.zig");
 pub const model = @import("model.zig");
 pub const collections = @import("collections.zig");
 pub const plugins = @import("plugins.zig");
+pub const docs = @import("docs.zig");
+pub const roles = @import("roles.zig");
+pub const keywords = @import("keywords.zig");
+pub const dump = @import("dump.zig");
 
 test {
     _ = @import("value.zig");
@@ -17,4 +21,7 @@ test {
     _ = @import("model.zig");
     _ = @import("collections.zig");
     _ = @import("plugins.zig");
+    _ = @import("docs.zig");
+    _ = @import("roles.zig");
+    _ = @import("keywords.zig");
 }

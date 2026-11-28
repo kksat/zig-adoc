@@ -46,6 +46,8 @@ pub const Registry = struct {
     /// expected to contain type-specific subdirs (e.g. `library/`,
     /// `filter_plugins/`). Usually absent in clean environments.
     legacy_roots: []const []const u8 = &.{},
+    /// Standalone roles search paths.
+    role_paths: []const []const u8 = &.{},
 
     by_type: [target_count]?std.StringHashMap(Listed) = blk: {
         var arr: [target_count]?std.StringHashMap(Listed) = undefined;
@@ -255,8 +257,9 @@ pub const Registry = struct {
         if (self.findFragmentFile(name)) |found| return found;
         if (std.mem.lastIndexOfScalar(u8, name, '.')) |dot| {
             const base = name[0..dot];
-            const var_name = name[dot + 1 ..];
-            if (var_name.len > 0) {
+            const var_raw = name[dot + 1 ..];
+            if (var_raw.len > 0) {
+                const var_name = std.ascii.allocUpperString(self.a, var_raw) catch return null;
                 if (self.findFragmentFile(base)) |found| {
                     return .{ .path = found.path, .collection = found.collection, .var_name = var_name };
                 }
@@ -268,9 +271,13 @@ pub const Registry = struct {
     fn findFragmentFile(self: *Registry, name: []const u8) ?FragmentFound {
         if (std.mem.indexOfScalar(u8, name, '.') == null) {
             // builtin doc fragment by short name
-            const p = std.fmt.allocPrint(self.a, "{s}/plugins/doc_fragments/{s}.py", .{ self.ansible_home, name }) catch return null;
-            if (fsio.fileExists(self.io, p)) return .{ .path = p, .collection = "ansible.builtin", .var_name = "DOCUMENTATION" };
-            return null;
+            return self.builtinFragment(name);
+        }
+        if (std.mem.startsWith(u8, name, "ansible.builtin.")) {
+            return self.builtinFragment(name["ansible.builtin.".len..]);
+        }
+        if (std.mem.startsWith(u8, name, "ansible.legacy.")) {
+            return self.builtinFragment(name["ansible.legacy.".len..]);
         }
         if (countDots(name) < 2) return null;
         const coll = collectionOf(name) orelse return null;
@@ -278,6 +285,12 @@ pub const Registry = struct {
         const coll_entry = self.collections.find(coll) orelse return null;
         const p = std.fmt.allocPrint(self.a, "{s}/plugins/doc_fragments/{s}.py", .{ coll_entry.path, rest }) catch return null;
         if (fsio.fileExists(self.io, p)) return .{ .path = p, .collection = coll, .var_name = "DOCUMENTATION" };
+        return null;
+    }
+
+    fn builtinFragment(self: *Registry, name: []const u8) ?FragmentFound {
+        const p = std.fmt.allocPrint(self.a, "{s}/plugins/doc_fragments/{s}.py", .{ self.ansible_home, name }) catch return null;
+        if (fsio.fileExists(self.io, p)) return .{ .path = p, .collection = "ansible.builtin", .var_name = "DOCUMENTATION" };
         return null;
     }
 

@@ -704,7 +704,9 @@ const Parser = struct {
         // Collect raw lines with their indents until dedent.
         const Line = struct { indent: usize, text: []const u8, blank: bool };
         var lines: std.ArrayList(Line) = .empty;
+        var leading_blanks: usize = 0;
 
+        const min_indent = (ctx.parent_indent orelse 0) + 1;
         var content_indent: ?usize = explicit_indent;
         while (!self.eof()) {
             const line_start = self.pos;
@@ -718,7 +720,16 @@ const Parser = struct {
                 break;
             }
             if (!blank) {
-                if (content_indent == null) content_indent = n;
+                if (content_indent == null) {
+                    // Auto-detected content must be more indented than the
+                    // enclosing block; otherwise the scalar ends here.
+                    if (n < min_indent) {
+                        self.pos = line_start;
+                        self.line_start = line_start;
+                        break;
+                    }
+                    content_indent = n;
+                }
                 if (n < content_indent.?) {
                     // Dedent: line belongs to the parent. Blank lines before
                     // it still count as trailing.
@@ -726,6 +737,8 @@ const Parser = struct {
                     self.line_start = line_start;
                     break;
                 }
+            } else if (content_indent == null) {
+                leading_blanks += 1;
             }
             const s = self.save();
             // Consume to end of line.
@@ -751,6 +764,16 @@ const Parser = struct {
         // lines become k newlines.
         var out: std.ArrayList(u8) = .empty;
         var last_content_index: ?usize = null;
+
+        // Blank lines before the first content line are content too.
+        var has_content = false;
+        for (lines.items) |ln| {
+            if (!ln.blank) has_content = true;
+        }
+        if (has_content and leading_blanks > 0) {
+            var g: usize = 0;
+            while (g < leading_blanks) : (g += 1) try out.append(self.a, '\n');
+        }
 
         for (lines.items, 0..) |ln, i| {
             if (ln.blank) continue;
@@ -883,7 +906,7 @@ const Parser = struct {
                 break;
             }
 
-            // Key: scalar or alias.
+            // Key: scalar (plain or quoted) or alias.
             var key_str: []const u8 = undefined;
             var is_merge = false;
             if (self.ch() == '*') {
@@ -892,6 +915,8 @@ const Parser = struct {
                 key_str = try self.flowKeyString(alias_v);
             } else if (self.ch() == '?') {
                 return self.failAt("explicit keys are not supported", .{});
+            } else if (self.ch() == '"' or self.ch() == '\'') {
+                key_str = try self.scanQuoted(false);
             } else {
                 const ks = try self.scanFlowScalar();
                 key_str = ks;
@@ -1175,9 +1200,10 @@ fn parseIntToken(a: Allocator, s: []const u8) !?Value {
         const v = parseUnderscoredInt(body, 8) orelse return error.Overflow;
         return Value{ .int = applySign(v, negative) };
     }
-    // Sexagesimal: [-+]?[1-9][0-9_]*(:[0-5]?[0-9])+
+    // Sexagesimal: [-+]?[1-9][0-9_]*(:[0-5]?[0-9])+ (leading-zero groups
+    // do NOT match — pyyaml 6 dropped them, so 00:11 stays a string).
     if (std.mem.indexOfScalar(u8, body, ':')) |ci| {
-        if (validSexagesimal(body, ci, 60)) {
+        if (body[0] >= '1' and body[0] <= '9' and validSexagesimal(body, ci, 60)) {
             const v = parseSexagesimal(body, 60) orelse return error.Overflow;
             return Value{ .int = applySign(v, negative) };
         }
@@ -1242,12 +1268,12 @@ fn parseFloatToken(a: Allocator, s: []const u8) !?Value {
     }
 
     if (dot == 0) {
-        // .[0-9_]+([eE][-+][0-9]+)?
+        // .[0-9][0-9_]*([eE][-+][0-9]+)? (pyyaml 6: first char is a digit)
         int_part = "0";
         const rest = body[1..];
+        if (rest.len == 0 or !isDec(rest[0])) return null;
         var i: usize = 0;
         while (i < rest.len and (isDec(rest[i]) or rest[i] == '_')) i += 1;
-        if (i == 0) return null;
         frac_part = rest[0..i];
         if (i < rest.len) {
             const e = try parseExponent(rest[i..]) orelse return null;
