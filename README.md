@@ -46,8 +46,11 @@ Components:
   types), `plugin_routing` redirects/tombstones;
 - `docs.zig` — fragment resolution and merging, version/collection
   decoration, `has_action`, sidecar docs;
-- `roles.zig` / `keywords.zig` — role argument specs and vendored keyword
-  data.
+- `dump.zig` — streaming `--metadata-dump` orchestration: bounded-window
+  parallel extraction with recyclable per-task arenas, sorted-order JSON
+  emission straight to the writer;
+- `roles.zig` / `keywords.zig` — role argument specs (streamed per role)
+  and vendored keyword data.
 
 Known deviations (see `docs/parity.md`): error-entry message tails embed
 PyYAML-internal reprs that we approximate, and a few parser leniencies for
@@ -57,13 +60,17 @@ See `docs/zals-integration.md` for the proposed zals integration.
 
 ## Performance
 
-Plugin-doc extraction runs on worker threads (one per core; `Env.parallel =
-false` for single-threaded embedding), with per-worker scratch arenas so
-file bytes never strand in the retained dump, streaming JSON output, and
-cached action/fragment lookups. On the pinned corpus (community.general
-11.4.0 + adoc_test + full ansible.builtin, 4 vCPU), ReleaseFast builds of
-`adoc --metadata-dump` run ~30x faster than `ansible-doc --metadata-dump`
-at a third of the peak memory. Build with
+The dump is fully streamed: plugin docs are extracted on worker threads
+(one per core; `Env.parallel = false` for single-threaded embedding) into a
+bounded pool of recyclable arenas, serialized in output order, and released
+as soon as their JSON is on the wire — peak memory does not scale with the
+catalog size, only with the in-flight extraction window. Roles and keywords
+are streamed per entry the same way, and the fail-fast mode (without
+`--no-fail-on-errors`) stages the stream in a temp file so a failing dump
+still emits nothing to stdout, like ansible-doc. On the pinned corpus
+(community.general 11.4.0 + adoc_test + full ansible.builtin, ~8 MB of
+JSON, 4 vCPU), ReleaseFast `adoc --metadata-dump` runs ~35x faster than
+`ansible-doc --metadata-dump` at ~5% of its peak memory. Build with
 `zig build -Doptimize=ReleaseFast` for production use (the plain
 `zig build` debug binary is ~8x slower).
 

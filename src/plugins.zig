@@ -379,7 +379,17 @@ pub const Registry = struct {
     pub fn findFragmentLocked(self: *Registry, name: []const u8) ?FragmentFound {
         if (self.fragment_cache.get(name)) |cached| return cached;
         const found = self.findFragmentUncached(name);
-        self.fragment_cache.put(name, found) catch return found;
+        // The cache must outlive the caller's arena: `name` (and the
+        // collection inside `found`) can point into a per-task DOCUMENTATION
+        // value that is recycled once its JSON has been written.
+        if (found) |f| {
+            const key = self.a.dupe(u8, name) catch return found;
+            const coll = self.a.dupe(u8, f.collection) catch return found;
+            self.fragment_cache.put(key, .{ .path = f.path, .collection = coll, .var_name = f.var_name }) catch return found;
+        } else {
+            const key = self.a.dupe(u8, name) catch return found;
+            self.fragment_cache.put(key, null) catch return found;
+        }
         return found;
     }
 

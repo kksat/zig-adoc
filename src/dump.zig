@@ -1,5 +1,13 @@
-//! `--metadata-dump` orchestration: builds the `{"all": {type: {name: ...}}}`
-//! structure for every target option (plugin types, role, keyword).
+//! `--metadata-dump` orchestration: streams the
+//! `{"all": {type: {name: ...}}}` JSON document for every target option
+//! (plugin types, role, keyword) directly to a writer.
+//!
+//! Nothing is materialized wholesale: plugin docs are extracted on worker
+//! threads into per-task arenas borrowed from a small pool, serialized as
+//! soon as their turn comes in the (sorted) output order, and released
+//! immediately afterwards. Peak memory for plugin docs is therefore bounded
+//! by the in-flight window (a few times the worker count) instead of the
+//! whole catalog, while extraction still runs in parallel.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -12,6 +20,7 @@ const roles = @import("roles.zig");
 const keywords = @import("keywords.zig");
 const Value = value_mod.Value;
 const PluginType = model.PluginType;
+const Writer = std.Io.Writer;
 
 pub const Options = struct {
     /// --no-fail-on-errors: report plugin errors inside the JSON.
@@ -40,7 +49,7 @@ pub const Env = struct {
     parallel: bool = true,
 };
 
-pub const Error = error{ OutOfMemory, Failed };
+pub const Error = error{ OutOfMemory, Failed } || Writer.Error;
 
 /// One plugin-doc extraction task.
 const Task = struct {
@@ -48,173 +57,417 @@ const Task = struct {
     name: []const u8,
 };
 
-/// Result of one task. The retained arena owning the entry's values lives
-/// here by value; the slice holding results is allocated once and never
-/// moves, so arena state pointers stay valid until the caller is done with
-/// the dump.
-const TaskResult = struct {
-    entry: docs_mod.Entry = .{ .failed = "" },
+/// Result of one task, produced by a worker (or inline in serial mode) and
+/// consumed by the writer thread in output order. `arena` owns every value
+/// in `entry`; it is recycled once the entry's JSON has been written.
+const Result = struct {
+    done: bool = false,
     ok: bool = false,
     /// error.Failed / error.Removed from the task: the dump must abort
     /// (mirrors the serial fail-fast behavior once workers join).
     dump_failed: bool = false,
+    arena: ?*std.heap.ArenaAllocator = null,
+    entry: docs_mod.Entry = .{ .failed = "" },
 };
 
-const WorkerCtx = struct {
+const SectionKind = enum { plugins, role, keyword };
+
+const Section = struct {
+    name: []const u8,
+    kind: SectionKind,
+    ptype: PluginType = undefined,
+    first_task: usize = 0,
+    task_count: usize = 0,
+};
+
+/// Bounded parallel extraction pipeline. Workers claim tasks in list order;
+/// the writer consumes them strictly in order, so results are written (and
+/// their arenas recycled) as soon as their output position is reached.
+const Pipeline = struct {
     registry: *plugins_mod.Registry,
     io: std.Io,
     opts: docs_mod.Options,
     tasks: []const Task,
-    results: []TaskResult,
+    results: []Result,
+    serial: bool = false,
+    /// Serial-mode scratch (reset per task; file bytes and other staging
+    /// that never survives into results).
+    serial_scratch: std.heap.ArenaAllocator = undefined,
     next: std.atomic.Value(u32) = .init(0),
     oom: std.atomic.Value(bool) = .init(false),
-    /// One retained arena per participating worker, owning every value the
-    /// worker's results reference; kept alive until the caller is done with
-    /// the dump. Warm chunks are reused across the worker's tasks instead
-    /// of paying a fresh mmap + page-fault sequence per plugin.
-    retained: []std.heap.ArenaAllocator,
+    aborted: std.atomic.Value(bool) = .init(false),
+    /// Bounds tasks claimed-but-unwritten: workers acquire a permit before
+    /// claiming a task; the writer thread returns it after the entry's JSON
+    /// is on the wire and its arena has been recycled. Peak memory for
+    /// plugin docs is therefore ~permits x largest entry.
+    window: std.Io.Semaphore = .{},
+    mutex: std.Io.Mutex = .init,
+    /// Signaled whenever a result becomes ready.
+    cond: std.Io.Condition = .init,
+    /// Arena pool sized to the window; recycled across tasks so warm chunks
+    /// are reused instead of paying a fresh mmap + page-fault sequence per
+    /// plugin.
+    arenas: []std.heap.ArenaAllocator,
+    free_arenas: []?*std.heap.ArenaAllocator,
+    free_len: usize = 0,
+    /// Writer-thread cursor for has_action prewarming (see consume()).
+    prewarm_idx: usize = 0,
 };
 
-fn workerMain(ctx: *WorkerCtx, slot: usize) void {
+fn popArena(p: *Pipeline) ?*std.heap.ArenaAllocator {
+    p.mutex.lockUncancelable(p.io);
+    defer p.mutex.unlock(p.io);
+    if (p.free_len == 0) return null;
+    p.free_len -= 1;
+    return p.free_arenas[p.free_len];
+}
+
+fn pushArena(p: *Pipeline, arena: *std.heap.ArenaAllocator) void {
+    p.mutex.lockUncancelable(p.io);
+    defer p.mutex.unlock(p.io);
+    p.free_arenas[p.free_len] = arena;
+    p.free_len += 1;
+}
+
+fn finishTask(p: *Pipeline, i: usize, ok: bool, dump_failed: bool, entry: docs_mod.Entry) void {
+    p.mutex.lockUncancelable(p.io);
+    p.results[i].ok = ok;
+    p.results[i].dump_failed = dump_failed;
+    p.results[i].entry = entry;
+    p.results[i].done = true;
+    p.mutex.unlock(p.io);
+    p.cond.broadcast(p.io);
+}
+
+fn workerMain(p: *Pipeline) void {
     // Scratch is reset between tasks: file bytes and other staging that
-    // never survives into results are not stranded in the retained arenas.
+    // never survives into results are not stranded in the task arenas.
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer scratch.deinit();
-    const a = ctx.retained[slot].allocator();
     while (true) {
-        const i = ctx.next.fetchAdd(1, .monotonic);
-        if (i >= ctx.tasks.len) break;
-        const task = ctx.tasks[i];
-        const r = &ctx.results[i];
+        p.window.waitUncancelable(p.io);
+        const i = p.next.fetchAdd(1, .monotonic);
+        if (i >= p.tasks.len or p.aborted.load(.acquire)) {
+            p.window.post(p.io);
+            return;
+        }
+        const task = p.tasks[i];
+
+        // A (non-abort) permit guarantees a free arena: permits are only
+        // issued after the writer recycles the arena it was holding.
+        const arena = popArena(p).?;
+        _ = arena.reset(.retain_capacity);
         _ = scratch.reset(.retain_capacity);
-        const entry = docs_mod.getPluginDocs(a, scratch.allocator(), ctx.io, ctx.registry, task.ptype, task.name, ctx.opts) catch |err| switch (err) {
+        p.mutex.lockUncancelable(p.io);
+        p.results[i].arena = arena;
+        p.mutex.unlock(p.io);
+
+        const entry = docs_mod.getPluginDocs(arena.allocator(), scratch.allocator(), p.io, p.registry, task.ptype, task.name, p.opts) catch |err| switch (err) {
             error.OutOfMemory => {
-                ctx.oom.store(true, .release);
+                p.oom.store(true, .release);
+                finishTask(p, i, false, false, .{ .failed = "" });
                 continue;
             },
             // warning + skip, like ansible-doc
-            error.NotFound => continue,
+            error.NotFound => {
+                finishTask(p, i, false, false, .{ .failed = "" });
+                continue;
+            },
             error.Failed, error.Removed => {
-                r.dump_failed = true;
+                finishTask(p, i, false, true, .{ .failed = "" });
                 continue;
             },
         };
-        r.entry = entry;
-        r.ok = true;
+        finishTask(p, i, true, false, entry);
     }
 }
 
-/// Build the full metadata dump value. With `options.no_fail_on_errors`,
-/// plugin failures become {"error": ...} entries; otherwise any failure
-/// aborts the dump with error.Failed (like ansible-doc).
-pub fn dump(env: Env, options: Options) Error!Value {
+/// Wait for task `i`'s result (or extract it inline in serial mode).
+fn consume(p: *Pipeline, i: usize) Result {
+    if (p.serial) {
+        const task = p.tasks[i];
+        const arena = &p.arenas[0];
+        _ = arena.reset(.retain_capacity);
+        _ = p.serial_scratch.reset(.retain_capacity);
+        const entry = docs_mod.getPluginDocs(arena.allocator(), p.serial_scratch.allocator(), p.io, p.registry, task.ptype, task.name, p.opts) catch |err| switch (err) {
+            error.OutOfMemory => {
+                p.oom.store(true, .release);
+                return .{};
+            },
+            error.NotFound => return .{},
+            error.Failed, error.Removed => return .{ .dump_failed = true },
+        };
+        return .{ .ok = true, .entry = entry, .arena = arena };
+    }
+
+    p.mutex.lockUncancelable(p.io);
+    while (!p.results[i].done) {
+        // While the head-of-line task is still being extracted, prewarm the
+        // has_action cache for upcoming modules so workers stop performing
+        // file-existence syscalls under the registry mutex.
+        p.mutex.unlock(p.io);
+        prewarmAhead(p, i);
+        p.mutex.lockUncancelable(p.io);
+        if (p.results[i].done) break;
+        p.cond.waitUncancelable(p.io, &p.mutex);
+    }
+    const r = p.results[i];
+    p.results[i].arena = null;
+    p.mutex.unlock(p.io);
+    return r;
+}
+
+/// Prewarm has_action for module tasks up to 64 positions ahead of the
+/// writer cursor. Runs without the pipeline mutex held.
+fn prewarmAhead(p: *Pipeline, head: usize) void {
+    const limit = @min(head + 64, p.tasks.len);
+    while (p.prewarm_idx < limit) {
+        const j = p.prewarm_idx;
+        p.prewarm_idx += 1;
+        const t = p.tasks[j];
+        if (t.ptype == .module) _ = p.registry.hasAction(t.name);
+    }
+}
+
+/// Release a consumed result: recycle its arena and hand the window permit
+/// back so a worker can pick up the next task.
+fn recycle(p: *Pipeline, r: Result) void {
+    if (p.serial) return;
+    if (r.arena) |arena| {
+        _ = arena.reset(.retain_capacity);
+        pushArena(p, arena);
+    }
+    p.window.post(p.io);
+}
+
+fn writeIndent(w: *Writer, depth: usize) Writer.Error!void {
+    var i: usize = 0;
+    while (i < depth) : (i += 1) try w.writeAll("    ");
+}
+
+fn lessThanStr(_: void, x: []const u8, y: []const u8) bool {
+    return std.mem.order(u8, x, y) == .lt;
+}
+
+fn sectionLess(_: void, x: Section, y: Section) bool {
+    return std.mem.order(u8, x.name, y.name) == .lt;
+}
+
+/// Stream the full metadata dump as `json.dumps(..., sort_keys=True,
+/// indent=4)` + trailing newline (print() semantics). With
+/// `options.no_fail_on_errors`, plugin failures become {"error": ...}
+/// entries; otherwise any failure aborts with error.Failed — note that
+/// output already written to `w` cannot be unwound, so callers that must
+/// not emit partial output on failure (like the CLI) need to stage the
+/// stream (see main.zig).
+pub fn writeDumpTo(env: Env, options: Options, w: *Writer) Error!void {
     const a = env.a;
     const colls = collections_mod.discover(a, env.io, env.collections_paths) catch return error.OutOfMemory;
     var registry = plugins_mod.Registry.init(a, env.io, env.ansible_home, colls);
     registry.legacy_roots = env.legacy_roots;
 
-    const root = Value.newMap(a) catch return error.OutOfMemory;
-    const all = Value.newMap(a) catch return error.OutOfMemory;
-    root.asMap().?.put(a, "all", all) catch return error.OutOfMemory;
-    const am = all.asMap().?;
-
-    // Collect tasks and create the per-type maps serially: plugin listing
-    // populates the registry caches workers only read (under its mutex).
+    // Collect sections serially: plugin listing populates the registry
+    // caches workers only read (under its mutex). Sections are sorted by
+    // name first (json.dumps(sort_keys=True) dictates the byte order) and
+    // tasks are appended in that same emission order: workers claim tasks
+    // sequentially and the writer consumes them sequentially, so the
+    // bounded window can never run ahead of the write position.
+    var sections: std.ArrayList(Section) = .empty;
     var tasks: std.ArrayList(Task) = .empty;
-    var type_maps: std.ArrayList(*value_mod.Map) = .empty;
-    var type_names: std.ArrayList([]const u8) = .empty;
-    var type_indices: std.ArrayList(usize) = .empty;
     for (model.target_options) |ptype| {
         if (options.types) |wanted| {
             var found = false;
-            for (wanted) |w| {
-                if (w == ptype) found = true;
+            for (wanted) |wv| {
+                if (wv == ptype) found = true;
             }
             if (!found) continue;
         }
-        const type_map = Value.newMap(a) catch return error.OutOfMemory;
-        type_maps.append(a, type_map.asMap().?) catch return error.OutOfMemory;
-        type_names.append(a, @tagName(ptype)) catch return error.OutOfMemory;
+        sections.append(a, .{
+            .name = @tagName(ptype),
+            .kind = .plugins,
+            .ptype = ptype,
+        }) catch return error.OutOfMemory;
+    }
+    if (options.include_roles) {
+        sections.append(a, .{ .name = "role", .kind = .role }) catch return error.OutOfMemory;
+    }
+    if (options.include_keywords) {
+        sections.append(a, .{ .name = "keyword", .kind = .keyword }) catch return error.OutOfMemory;
+    }
+    std.mem.sort(Section, sections.items, {}, sectionLess);
 
-        const listed = registry.pluginsFor(ptype) catch return error.OutOfMemory;
+    for (sections.items) |*sec| {
+        if (sec.kind != .plugins) continue;
+        const listed = registry.pluginsFor(sec.ptype) catch return error.OutOfMemory;
+        var names: std.ArrayList([]const u8) = .empty;
         var it = listed.iterator();
-        while (it.next()) |e| {
-            tasks.append(a, .{ .ptype = ptype, .name = e.key_ptr.* }) catch return error.OutOfMemory;
-            type_indices.append(a, type_maps.items.len - 1) catch return error.OutOfMemory;
-        }
+        while (it.next()) |e| names.append(a, e.key_ptr.*) catch return error.OutOfMemory;
+        // The output sorts keys, so stream entries in sorted order.
+        std.mem.sort([]const u8, names.items, {}, lessThanStr);
+        sec.first_task = tasks.items.len;
+        sec.task_count = names.items.len;
+        for (names.items) |n| tasks.append(a, .{ .ptype = sec.ptype, .name = n }) catch return error.OutOfMemory;
     }
 
-    // Extract plugin docs on worker threads. Each worker appends retained
-    // values to its own arena (kept alive for the dump's lifetime); workers
-    // merge nothing, so the shared maps are only touched from this thread
-    // afterwards.
-    const results = a.alloc(TaskResult, tasks.items.len) catch return error.OutOfMemory;
+    const results = a.alloc(Result, tasks.items.len) catch return error.OutOfMemory;
+    for (results) |*r| r.* = .{};
+
     const worker_count = if (tasks.items.len > 1 and env.parallel)
         @min(tasks.items.len, @max(1, std.Thread.getCpuCount() catch 1))
     else
         1;
-    const retained = a.alloc(std.heap.ArenaAllocator, worker_count) catch return error.OutOfMemory;
-    for (retained) |*arena| arena.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    var ctx = WorkerCtx{
+    // The window bounds completed-but-unwritten entries; keep workers busy
+    // across a slow head-of-line task without letting them run far ahead.
+    const window_size = if (env.parallel and tasks.items.len > 0)
+        @min(tasks.items.len, @max(8, worker_count * 3))
+    else
+        1;
+
+    var p = Pipeline{
         .registry = &registry,
         .io = env.io,
         .opts = .{ .no_fail_on_errors = options.no_fail_on_errors },
         .tasks = tasks.items,
         .results = results,
-        .retained = retained,
+        .window = .{ .permits = window_size },
+        .arenas = a.alloc(std.heap.ArenaAllocator, window_size) catch return error.OutOfMemory,
+        .free_arenas = a.alloc(?*std.heap.ArenaAllocator, window_size) catch return error.OutOfMemory,
     };
+    for (p.arenas) |*arena| arena.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    p.free_len = window_size;
+    for (p.arenas, 0..) |*arena, k| p.free_arenas[k] = arena;
+
     var threads: std.ArrayList(std.Thread) = .empty;
     var spawned: usize = 0;
-    while (worker_count > 1 and spawned < worker_count) : (spawned += 1) {
-        const t = std.Thread.spawn(.{}, workerMain, .{ &ctx, spawned }) catch break;
-        threads.append(a, t) catch {
-            t.join();
-            break;
-        };
-    }
-    if (spawned > 0) {
-        // Prewarm the has_action cache for modules on this thread while the
-        // workers run, so they stop performing file-existence syscalls under
-        // the registry mutex once entries are warm (resolveResult still runs
-        // per task, but only touches cached runtime metadata).
-        for (tasks.items) |t| {
-            if (t.ptype == .module) _ = registry.hasAction(t.name);
-        }
-        for (threads.items) |t| t.join();
-    } else {
-        // Single worker (or thread spawning failed): run everything here.
-        workerMain(&ctx, 0);
-    }
-    if (ctx.oom.load(.acquire)) return error.OutOfMemory;
-
-    // Merge results into the per-type maps (JSON output sorts keys, so
-    // merge order does not affect the bytes).
-    for (results, 0..) |*r, i| {
-        if (r.dump_failed) return error.Failed;
-        if (!r.ok) continue;
-        const tm = type_maps.items[type_indices.items[i]];
-        switch (r.entry) {
-            .docs => |v| tm.put(a, tasks.items[i].name, v) catch return error.OutOfMemory,
-            .failed => |msg| tm.put(a, tasks.items[i].name, errorValue(a, msg) catch return error.OutOfMemory) catch return error.OutOfMemory,
+    if (env.parallel and tasks.items.len > 1) {
+        while (spawned < worker_count) : (spawned += 1) {
+            const t = std.Thread.spawn(.{}, workerMain, .{&p}) catch break;
+            threads.append(a, t) catch {
+                t.join();
+                break;
+            };
         }
     }
-    for (type_maps.items, type_names.items) |tm, tag_name| {
-        am.put(a, tag_name, .{ .map = tm }) catch return error.OutOfMemory;
+    if (spawned == 0) {
+        // Single-threaded mode (or thread spawning failed): extract each
+        // task inline as its output position is reached.
+        p.serial = true;
+        p.serial_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    }
+    defer {
+        if (spawned > 0) {
+            for (threads.items) |t| t.join();
+        } else {
+            p.serial_scratch.deinit();
+        }
     }
 
-    // role
-    if (options.include_roles) {
-        const role_map = roles.dumpRoles(a, env.io, &registry) catch return error.OutOfMemory;
-        am.put(a, "role", role_map) catch return error.OutOfMemory;
+    try w.writeAll("{\n    \"all\": {\n");
+
+    for (sections.items, 0..) |*sec, si| {
+        try writeIndent(w, 2);
+        try value_mod.writeJsonString(w, sec.name);
+        try w.writeAll(": ");
+
+        switch (sec.kind) {
+            .keyword => {
+                // Small, vendored data: parse into a scratch arena and let
+                // writeJson emit the section body (it sorts keys).
+                var kw_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+                defer kw_arena.deinit();
+                const kw = keywords.dumpKeywords(kw_arena.allocator()) catch return error.OutOfMemory;
+                try value_mod.writeJson(w, kw, 2);
+            },
+            .role => {
+                // Roles are collected (paths only), then each spec is
+                // parsed and written one at a time.
+                const role_list = roles.collectRoles(a, env.io, &registry) catch return error.OutOfMemory;
+                var role_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+                defer role_arena.deinit();
+                var emitted: usize = 0;
+                for (role_list) |role| {
+                    _ = role_arena.reset(.retain_capacity);
+                    const doc = roles.buildRoleDoc(role_arena.allocator(), env.io, role) catch continue orelse continue;
+                    if (emitted == 0) {
+                        try w.writeAll("{\n");
+                    } else {
+                        try w.writeAll(",\n");
+                    }
+                    try writeIndent(w, 3);
+                    try value_mod.writeJsonString(w, role.name);
+                    try w.writeAll(": ");
+                    try value_mod.writeJson(w, doc, 3);
+                    emitted += 1;
+                }
+                if (emitted == 0) {
+                    try w.writeAll("{}");
+                } else {
+                    try w.writeAll("\n");
+                    try writeIndent(w, 2);
+                    try w.writeAll("}");
+                }
+            },
+            .plugins => {
+                // Staging for {"error": msg} entries (--no-fail-on-errors).
+                var err_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+                defer err_arena.deinit();
+                var emitted: usize = 0;
+                var ti = sec.first_task;
+                const end = sec.first_task + sec.task_count;
+                while (ti < end) : (ti += 1) {
+                    const r = consume(&p, ti);
+                    if (p.oom.load(.acquire)) return abortPipeline(&p, spawned, error.OutOfMemory);
+                    if (r.dump_failed) return abortPipeline(&p, spawned, error.Failed);
+                    if (!r.ok) {
+                        recycle(&p, r);
+                        continue;
+                    }
+                    if (emitted == 0) {
+                        try w.writeAll("{\n");
+                    } else {
+                        try w.writeAll(",\n");
+                    }
+                    try writeIndent(w, 3);
+                    try value_mod.writeJsonString(w, p.tasks[ti].name);
+                    try w.writeAll(": ");
+                    const entry_val: Value = switch (r.entry) {
+                        .docs => |v| v,
+                        .failed => |msg| blk: {
+                            _ = err_arena.reset(.retain_capacity);
+                            break :blk errorValue(err_arena.allocator(), msg) catch return error.OutOfMemory;
+                        },
+                    };
+                    try value_mod.writeJson(w, entry_val, 3);
+                    emitted += 1;
+                    // The arena's values are on the wire: recycle now.
+                    recycle(&p, r);
+                }
+                if (emitted == 0) {
+                    try w.writeAll("{}");
+                } else {
+                    try w.writeAll("\n");
+                    try writeIndent(w, 2);
+                    try w.writeAll("}");
+                }
+            },
+        }
+
+        try w.writeAll(if (si + 1 < sections.items.len) ",\n" else "\n");
     }
 
-    // keyword
-    if (options.include_keywords) {
-        const keyword_map = keywords.dumpKeywords(a) catch return error.OutOfMemory;
-        am.put(a, "keyword", keyword_map) catch return error.OutOfMemory;
-    }
+    try w.writeAll("    }\n}\n");
+}
 
-    return root;
+/// Abort the pipeline: flag workers, wake anyone blocked on the window, and
+/// let the scope exit join them before propagating the error.
+fn abortPipeline(p: *Pipeline, worker_count: usize, err: Error) Error {
+    if (worker_count > 0) {
+        p.aborted.store(true, .release);
+        // Wake workers blocked on the window so they observe the abort.
+        var k: usize = 0;
+        while (k < worker_count) : (k += 1) p.window.post(p.io);
+    }
+    return err;
 }
 
 fn errorValue(a: Allocator, msg: []const u8) !Value {

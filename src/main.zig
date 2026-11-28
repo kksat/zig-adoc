@@ -78,7 +78,11 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
     if (opts.dump) {
-        try runDump(init, &opts);
+        runDump(init, &opts) catch |e| switch (e) {
+            // Message already printed; exit like ansible-doc.
+            error.DumpFailed => std.process.exit(1),
+            else => return e,
+        };
         return;
     }
     if (!opts.dump) {
@@ -147,24 +151,87 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
         }
     }
 
-    const value = adoc.dump.dump(.{
+    const env = adoc.dump.Env{
         .a = a,
         .io = io,
         .ansible_home = home,
         .collections_paths = roots.items,
-    }, .{ .no_fail_on_errors = opts.no_fail_on_errors }) catch |e| switch (e) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Failed => {
-            std.debug.print("error: a plugin failed and --no-fail-on-errors was not given\n", .{});
-            std.process.exit(1);
+    };
+    const dump_opts = adoc.dump.Options{ .no_fail_on_errors = opts.no_fail_on_errors };
+
+    if (opts.no_fail_on_errors) {
+        // Errors are reported inside the JSON, so the dump cannot fail
+        // mid-stream: stream straight to stdout. Plugin docs are extracted,
+        // serialized, and released as the output is written; peak memory
+        // stays bounded by the extraction window instead of the catalog.
+        var out_buf: [64 * 1024]u8 = undefined;
+        var fw = std.Io.File.stdout().writer(io, &out_buf);
+        adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                std.debug.print("error: writing the dump failed\n", .{});
+                return error.DumpFailed;
+            },
+        };
+        try fw.interface.flush();
+        return;
+    }
+
+    // Fail-fast mode: the dump must not emit anything to stdout unless the
+    // whole catalog extracts cleanly (ansible-doc builds the structure and
+    // only prints at the very end). Stage the stream in a temp file and
+    // splice it to stdout on success, so memory stays bounded either way.
+    var tmp_buf: [128]u8 = undefined;
+    const tmp_path = makeTempPath(io, &tmp_buf);
+    const file = std.Io.Dir.createFileAbsolute(io, tmp_path, .{}) catch |e| switch (e) {
+        else => {
+            std.debug.print("error: cannot create temp file {s}: {s}\n", .{ tmp_path, @errorName(e) });
+            return error.DumpFailed;
         },
     };
+    defer std.Io.Dir.deleteFileAbsolute(io, tmp_path) catch {};
+    {
+        var out_buf: [64 * 1024]u8 = undefined;
+        var fw = file.writer(io, &out_buf);
+        adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Failed => {
+                std.debug.print("error: a plugin failed and --no-fail-on-errors was not given\n", .{});
+                return error.DumpFailed;
+            },
+            else => {
+                std.debug.print("error: writing the dump failed\n", .{});
+                return error.DumpFailed;
+            },
+        };
+        try fw.interface.flush();
+    }
+    file.close(io);
 
-    // Stream the JSON directly to stdout: no full-document buffer is
-    // materialized, so peak memory stays at the dump value itself.
+    // Success: splice the staged file to stdout.
+    const rf = std.Io.Dir.openFileAbsolute(io, tmp_path, .{}) catch |e| switch (e) {
+        else => {
+            std.debug.print("error: cannot reopen temp file {s}: {s}\n", .{ tmp_path, @errorName(e) });
+            return error.DumpFailed;
+        },
+    };
+    defer rf.close(io);
+    var in_buf: [64 * 1024]u8 = undefined;
+    var fr = rf.reader(io, &in_buf);
     var out_buf: [64 * 1024]u8 = undefined;
     var fw = std.Io.File.stdout().writer(io, &out_buf);
-    try adoc.value.writeJson(&fw.interface, value, 0);
-    try fw.interface.writeAll("\n");
+    _ = fr.interface.streamRemaining(&fw.interface) catch {
+        std.debug.print("error: copying the dump to stdout failed\n", .{});
+        return error.DumpFailed;
+    };
     try fw.interface.flush();
+}
+
+/// Unique path under /tmp for the fail-fast staging file.
+fn makeTempPath(io: std.Io, buf: []u8) []const u8 {
+    var rnd: [8]u8 = undefined;
+    io.random(&rnd);
+    return std.fmt.bufPrint(buf, "/tmp/adoc-dump-{x}.json", .{
+        std.mem.readInt(u64, &rnd, .little),
+    }) catch "/tmp/adoc-dump.json";
 }

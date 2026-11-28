@@ -14,10 +14,13 @@ With zig-adoc, all three become **in-process lookups over one dump**:
 ansible-core 2.18.20 for community.general 11.4.0 + ansible.builtin), so the
 catalog is the set of `all.module` keys with each `doc.short_description`,
 and per-module fetch is a map lookup. In-process cost for the community.
-general + builtin corpus is ~0.16 s ReleaseFast (multi-threaded across
-cores; `Env.parallel = false` restores single-threaded extraction) with
-per-worker arenas; the subprocess costs a python interpreter boot plus
-minutes of plugin loading on top.
+general + builtin corpus is ~0.14 s and ~10 MB peak RSS in ReleaseFast
+(multi-threaded across cores; `Env.parallel = false` restores single-threaded
+extraction): the dump is **streamed** — plugin docs are extracted on worker
+threads into a bounded pool of recyclable arenas and serialized in output
+order, so memory does not scale with the catalog size. The subprocess costs
+a python interpreter boot, minutes of plugin loading, and ~174 MB RSS on
+top.
 
 ## Package interface
 
@@ -40,12 +43,13 @@ The library surface (`@import("adoc")`):
 ```zig
 pub const dump = struct {
     pub const Env = struct {
-        a: std.mem.Allocator,          // arena; owns every result string
+        a: std.mem.Allocator,          // arena; owns listings and registry caches
         io: std.Io,                    // injected fs/io (tests can fake it)
         ansible_home: []const u8,      // path to the `ansible` python package
         collections_paths: []const []const u8, // roots containing ansible_collections/
         roles_paths: []const []const u8 = &.{},
         legacy_roots: []const []const u8 = &.{},
+        parallel: bool = true,         // worker-thread extraction
     };
     pub const Options = struct {
         no_fail_on_errors: bool = false,   // error entries instead of error.Failed
@@ -53,7 +57,12 @@ pub const dump = struct {
         include_roles: bool = true,
         include_keywords: bool = true,
     };
-    pub fn dump(env: Env, options: Options) error{OutOfMemory, Failed}!value.Value;
+    /// Streams the full json.dumps(sort_keys=True, indent=4) document to
+    /// `w` (plus the trailing print() newline). Extraction results are
+    /// written and released as the stream progresses, so peak memory stays
+    /// bounded by the extraction window, not the catalog.
+    pub fn writeDumpTo(env: Env, options: Options, w: *std.Io.Writer)
+        (error{ OutOfMemory, Failed } || std.Io.Writer.Error)!void;
 };
 pub const value = struct { ... };   // Value: null|bool|int|float|string|list|map|timestamp
 pub const model = struct { ... };   // PluginType
@@ -66,14 +75,17 @@ consumes): maps are ordered with `get/put`, and `writeJson` reproduces
 
 ## Suggested zals-side change
 
-`DocsLibrary.loadMetadataDump` keeps its shape but stops spawning:
+`DocsLibrary.loadMetadataDump` keeps its shape but stops spawning: stream
+the dump into a buffer (or straight into the on-disk cache file) and ingest
+it with the existing JSON ingestion —
 
 ```zig
 pub fn loadMetadataDump(self: *DocsLibrary) bool {
     var arena = std.heap.ArenaAllocator.init(self.allocator);
     defer arena.deinit();
 
-    const root = adoc.dump.dump(.{
+    var aw: std.Io.Writer.Allocating = .init(arena.allocator());
+    adoc.dump.writeDumpTo(.{
         .a = arena.allocator(),
         .io = self.io,
         .ansible_home = self.ansible_home,        // from the selected venv
@@ -83,21 +95,18 @@ pub fn loadMetadataDump(self: *DocsLibrary) bool {
         .types = &.{.module},
         .include_roles = false,
         .include_keywords = false,
-    }) catch return false;
+    }, &aw.writer) catch return false;
 
-    const modules = root.asMap().?.get("all").?.asMap().?.get("module").?.asMap().?;
-    self.ingestAdocModules(modules) catch return false;  // walk Value like ingestDocs
+    self.ingestModulesJson(aw.written()) catch return false; // existing json ingestion
     return self.modules.count() > 0;
 }
 ```
 
-`ingestAdocModules` is a thin variant of the existing `ingestDocs`: the dump
-entries have the identical `{doc, examples, return, metadata}` shape that
-`fetchMany` already ingests from `ansible-doc --json`, so the field mapping
-(name, short_description, description, notes, requirements, filename,
-options/suboptions/aliases/choices/defaults, deprecated) carries over
-one-to-one — only the container type changes from `std.json.Value` to
-`adoc.value.Value`.
+(The module filter keeps the buffer small — only the `module` section is
+emitted — and `ingestModulesJson` is the ingestion zals already runs over
+the subprocess output, now fed the identical bytes in-process. If even the
+buffered section is too large, point `writeDumpTo` at a temp file and stream
+the parse; the writer interface accepts any `std.Io.Writer`.)
 
 `loadCatalog` and `fetchMany` then become reads against the populated
 library (they already exist as `findModule`; after a successful
