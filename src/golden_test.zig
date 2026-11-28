@@ -82,10 +82,26 @@ test "golden metadata dump" {
 
 /// Replace every occurrence of the temp root with "<ROOT>" (the dump
 /// embeds absolute file paths in `filename` and role `path` values).
+/// Paths live inside JSON strings, so the root may appear JSON-escaped
+/// (Windows roots contain backslashes → `D:\\a\\...`); replace both
+/// the raw and the escaped form.
 fn normalizeRoot(a: std.mem.Allocator, root: []const u8, text: []const u8) ![]const u8 {
-    const size = std.mem.replacementSize(u8, text, root, "<ROOT>");
+    var out: []u8 = try a.dupe(u8, text);
+    out = try replaceAll(a, out, root, "<ROOT>");
+
+    // Render the root exactly as writeJsonString would inside a string
+    // literal (minus the surrounding quotes).
+    var esc: std.Io.Writer.Allocating = .init(a);
+    try adoc.value.writeJsonString(&esc.writer, root);
+    const escaped = esc.written();
+    out = try replaceAll(a, out, escaped[1 .. escaped.len - 1], "<ROOT>");
+    return out;
+}
+
+fn replaceAll(a: std.mem.Allocator, text: []u8, needle: []const u8, replacement: []const u8) ![]u8 {
+    const size = std.mem.replacementSize(u8, text, needle, replacement);
     const out = try a.alloc(u8, size);
-    _ = std.mem.replace(u8, text, root, "<ROOT>", out);
+    _ = std.mem.replace(u8, text, needle, replacement, out);
     return out;
 }
 
