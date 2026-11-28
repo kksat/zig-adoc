@@ -16,6 +16,12 @@ const PluginType = model.PluginType;
 pub const Options = struct {
     /// --no-fail-on-errors: report plugin errors inside the JSON.
     no_fail_on_errors: bool = false,
+    /// Restrict the dump to specific plugin types (null = all, like
+    /// ansible-doc). Roles and keywords are included only when their
+    /// section is selected via `include_roles` / `include_keywords`.
+    types: ?[]const model.PluginType = null,
+    include_roles: bool = true,
+    include_keywords: bool = true,
 };
 
 pub const Env = struct {
@@ -48,6 +54,13 @@ pub fn dump(env: Env, options: Options) Error!Value {
     const am = all.asMap().?;
 
     for (model.target_options) |ptype| {
+        if (options.types) |wanted| {
+            var found = false;
+            for (wanted) |w| {
+                if (w == ptype) found = true;
+            }
+            if (!found) continue;
+        }
         const type_map = Value.newMap(a) catch return error.OutOfMemory;
         const tm = type_map.asMap().?;
 
@@ -73,12 +86,16 @@ pub fn dump(env: Env, options: Options) Error!Value {
     }
 
     // role
-    const role_map = roles.dumpRoles(a, env.io, &registry) catch return error.OutOfMemory;
-    am.put(a, "role", role_map) catch return error.OutOfMemory;
+    if (options.include_roles) {
+        const role_map = roles.dumpRoles(a, env.io, &registry) catch return error.OutOfMemory;
+        am.put(a, "role", role_map) catch return error.OutOfMemory;
+    }
 
     // keyword
-    const keyword_map = keywords.dumpKeywords(a) catch return error.OutOfMemory;
-    am.put(a, "keyword", keyword_map) catch return error.OutOfMemory;
+    if (options.include_keywords) {
+        const keyword_map = keywords.dumpKeywords(a) catch return error.OutOfMemory;
+        am.put(a, "keyword", keyword_map) catch return error.OutOfMemory;
+    }
 
     return root;
 }
