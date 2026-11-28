@@ -1138,3 +1138,112 @@ pub fn extractClassStringAttrs(a: Allocator, source: []const u8, class_name: []c
         p.skipLogicalLine() catch return result;
     }
 }
+
+/// Python-tokenizer-level error scan: unterminated string literals raise
+/// TokenError before any docstring processing, producing the message
+/// "('<reason>', (row, col))" pointing at the opening quote. Returns null
+/// when the file has no such errors.
+pub fn scanTokenizeError(a: Allocator, source: []const u8) ?[]const u8 {
+    var src = source;
+    if (std.mem.startsWith(u8, src, "\xEF\xBB\xBF")) src = src[3..];
+    var p = PyParser{ .a = a, .src = src, .pos = 0, .line = 1 };
+    while (!p.eof()) {
+        const c = p.peek();
+        if (c == '#') {
+            while (!p.eof() and p.peek() != '\n') p.adv();
+            continue;
+        }
+        if (c == '\\' and p.peekAt(1) == '\n') {
+            p.adv();
+            p.adv();
+            continue;
+        }
+        if (c == '\'' or c == '"') {
+            if (scanLiteralForTokenize(&p)) |err| return err;
+            continue;
+        }
+        if (isIdentStart(c)) {
+            const save_pos = p.pos;
+            const save_line = p.line;
+            const name = p.readName() catch unreachable;
+            var has_r = false;
+            var has_b = false;
+            var has_f = false;
+            var has_u = false;
+            var valid_prefix = true;
+            for (name) |c0| {
+                switch (std.ascii.toLower(c0)) {
+                    'r' => has_r = true,
+                    'b' => has_b = true,
+                    'f' => has_f = true,
+                    'u' => has_u = true,
+                    else => valid_prefix = false,
+                }
+            }
+            if (valid_prefix and name.len <= 2 and !p.eof() and (p.peek() == '\'' or p.peek() == '"')) {
+                if (scanLiteralForTokenize(&p)) |err| return err;
+                continue;
+            }
+            p.pos = save_pos;
+            p.line = save_line;
+            p.adv();
+            continue;
+        }
+        p.adv();
+    }
+    return null;
+}
+
+/// Scan one string literal (cursor at the opening quote); on unterminated
+/// literals returns the TokenError message with the position of the quote.
+fn lineStartOf(p: *const PyParser, pos: usize) usize {
+    var i = pos;
+    while (i > 0 and p.src[i - 1] != '\n') i -= 1;
+    return i;
+}
+
+fn scanLiteralForTokenize(p: *PyParser) ?[]const u8 {
+    const quote_row = p.line;
+    const quote_col = p.pos - lineStartOf(p, p.pos);
+    const quote = p.peek();
+    var triple = false;
+    if (p.peekAt(1) == quote and p.peekAt(2) == quote) triple = true;
+    p.adv();
+    if (triple) {
+        p.adv();
+        p.adv();
+    }
+    while (true) {
+        if (p.eof()) {
+            return std.fmt.allocPrint(p.a, "('EOF in multi-line string', ({d}, {d}))", .{ quote_row, quote_col }) catch null;
+        }
+        const c = p.peek();
+        if (c == '\n' or c == '\r') {
+            if (!triple) {
+                return std.fmt.allocPrint(p.a, "('EOL in single-quoted string', ({d}, {d}))", .{ quote_row, quote_col }) catch null;
+            }
+            p.adv();
+            continue;
+        }
+        if (c == '\\') {
+            p.adv();
+            if (!p.eof()) p.adv();
+            continue;
+        }
+        if (c == quote) {
+            if (!triple) {
+                p.adv();
+                return null;
+            }
+            if (p.peekAt(1) == quote and p.peekAt(2) == quote) {
+                p.adv();
+                p.adv();
+                p.adv();
+                return null;
+            }
+            p.adv();
+            continue;
+        }
+        p.adv();
+    }
+}

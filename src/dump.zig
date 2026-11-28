@@ -61,12 +61,7 @@ pub fn dump(env: Env, options: Options) Error!Value {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.NotFound => continue, // warning + skip, like ansible-doc
                 error.Failed => return error.Failed,
-                error.Removed => {
-                    if (!options.no_fail_on_errors) return error.Failed;
-                    const msg = std.fmt.allocPrint(a, "Plugin {s} has been removed", .{name}) catch return error.OutOfMemory;
-                    tm.put(a, name, errorValue(a, msg) catch return error.OutOfMemory) catch return error.OutOfMemory;
-                    continue;
-                },
+                error.Removed => return error.Failed,
             };
             switch (entry) {
                 .docs => |v| tm.put(a, name, v) catch return error.OutOfMemory,

@@ -27,6 +27,9 @@ pub fn dumpRoles(a: Allocator, io: std.Io, registry: *Registry) !Value {
             const fqcn = try std.fmt.allocPrint(a, "{s}.{s}", .{ coll.fqcn, e.name });
             if (rm.contains(fqcn)) continue;
             const argspec = loadArgspec(a, io, spec) orelse continue;
+            // Roles whose spec file exists but defines no argument_specs
+            // produce no doc entry (empty entry_points are dropped).
+            if (emptyMap(argspec)) continue;
             try rm.put(a, fqcn, try buildDoc(a, coll.path, coll.fqcn, argspec));
         }
     }
@@ -40,11 +43,17 @@ pub fn dumpRoles(a: Allocator, io: std.Io, registry: *Registry) !Value {
             const spec = firstExistingSpec(a, io, role_path) orelse continue;
             if (rm.contains(e.name)) continue;
             const argspec = loadArgspec(a, io, spec) orelse continue;
+            if (emptyMap(argspec)) continue;
             try rm.put(a, e.name, try buildDoc(a, role_path, "", argspec));
         }
     }
 
     return result;
+}
+
+fn emptyMap(v: Value) bool {
+    const m = v.asMap() orelse return true;
+    return m.count() == 0;
 }
 
 fn firstExistingSpec(a: Allocator, io: std.Io, role_path: []const u8) ?[]const u8 {

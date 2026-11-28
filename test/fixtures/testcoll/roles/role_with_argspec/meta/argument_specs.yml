@@ -1,0 +1,29 @@
+---
+argument_specs:
+  main:
+    short_description: The main entry point
+    description:
+      - Long description of the role.
+      - Second paragraph.
+    author:
+      - someone
+    options:
+      name:
+        type: str
+        description:
+          - The name option.
+          - Has two lines.
+        required: true
+      count:
+        type: int
+        default: 3
+        description: A count.
+        no_log: false
+  alternate:
+    short_description: Second entry point
+    description:
+      - Another entry point.
+    options:
+      path:
+        type: path
+        description: A path.

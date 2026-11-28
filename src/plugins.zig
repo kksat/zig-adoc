@@ -37,6 +37,13 @@ pub const Resolved = struct {
     path: []const u8,
 };
 
+/// Result of name resolution: either a resolved plugin or a tombstone
+/// removal message (the text ansible-doc reports in error entries).
+pub const ResolveResult = union(enum) {
+    resolved: Resolved,
+    removed: []const u8,
+};
+
 pub const Registry = struct {
     a: Allocator,
     io: std.Io,
@@ -161,6 +168,83 @@ pub const Registry = struct {
         }
     }
 
+    /// Resolve a plugin name through plugin_routing redirects, reporting
+    /// tombstones with ansible-doc's deprecation message text.
+    pub fn resolveResult(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!ResolveResult {
+        const msg = self.tombstoneMessage(ptype, name_arg) catch return error.OutOfMemory;
+        if (msg) |m| return .{ .removed = m };
+        return .{ .resolved = try self.resolve(ptype, name_arg) };
+    }
+
+    /// Build display.get_deprecation_message text for a tombstoned plugin,
+    /// or null when the name is not tombstoned.
+    fn tombstoneMessage(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!?[]const u8 {
+        var name = name_arg;
+        if (std.mem.startsWith(u8, name, "ansible.legacy.")) name = name["ansible.legacy.".len..];
+        var key: []const u8 = name;
+        if (std.mem.indexOfScalar(u8, name, '.') == null) {
+            key = std.fmt.allocPrint(self.a, "ansible.builtin.{s}", .{name}) catch return error.OutOfMemory;
+        }
+        const collection = collectionOf(key) orelse return null;
+        const leaf = lastSegment(key);
+        const ts = try self.runtimeMetadata(collection);
+        const meta = ts orelse return null;
+        const m = meta.asMap() orelse return null;
+        const pr_v = m.get("plugin_routing") orelse return null;
+        const pr = pr_v.asMap() orelse return null;
+        const type_v = pr.get(ptype.dirName()) orelse return null;
+        const type_map = type_v.asMap() orelse return null;
+        const entry_v = type_map.get(leaf) orelse return null;
+        const entry = entry_v.asMap() orelse return null;
+        const tombstone = entry.get("tombstone") orelse return null;
+        const ts_map = tombstone.asMap() orelse return null;
+
+        // warning_text = '{fqcn} has been removed.{sep}{warning_text}'
+        var warning: []const u8 = "";
+        if (ts_map.get("warning_text")) |w| {
+            if (w.str()) |ws| warning = ws;
+        }
+        var msg: std.ArrayList(u8) = .empty;
+        msg.appendSlice(self.a, key) catch return error.OutOfMemory;
+        msg.appendSlice(self.a, " has been removed.") catch return error.OutOfMemory;
+        if (warning.len > 0) {
+            msg.append(self.a, ' ') catch return error.OutOfMemory;
+            msg.appendSlice(self.a, warning) catch return error.OutOfMemory;
+        }
+        // get_deprecation_message: terminate with '.' when needed.
+        if (msg.items.len > 0) {
+            const last = msg.items[msg.items.len - 1];
+            if (last != '!' and last != '?' and last != '.') {
+                msg.append(self.a, '.') catch return error.OutOfMemory;
+            }
+        }
+
+        var out: std.ArrayList(u8) = .empty;
+        out.appendSlice(self.a, "[DEPRECATED]: ") catch return error.OutOfMemory;
+        out.appendSlice(self.a, msg.items) catch return error.OutOfMemory;
+        out.appendSlice(self.a, " This feature was removed from ") catch return error.OutOfMemory;
+        var coll_name = collection;
+        if (std.mem.eql(u8, coll_name, "ansible.builtin")) coll_name = "ansible-core";
+        out.appendSlice(self.a, coll_name) catch return error.OutOfMemory;
+        out.append(self.a, ' ') catch return error.OutOfMemory;
+        if (ts_map.get("removal_date")) |d| {
+            if (d.str()) |ds| {
+                const when = std.fmt.allocPrint(self.a, "in a release after {s}.", .{ds}) catch return error.OutOfMemory;
+                out.appendSlice(self.a, when) catch return error.OutOfMemory;
+                return out.items;
+            }
+        }
+        if (ts_map.get("removal_version")) |v| {
+            if (v.str()) |vs| {
+                const when = std.fmt.allocPrint(self.a, "in version {s}.", .{vs}) catch return error.OutOfMemory;
+                out.appendSlice(self.a, when) catch return error.OutOfMemory;
+                return out.items;
+            }
+        }
+        out.appendSlice(self.a, "in a future release. Please update your playbooks.") catch return error.OutOfMemory;
+        return out.items;
+    }
+
     /// Resolve a plugin name through plugin_routing redirects.
     pub fn resolve(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!Resolved {
         var name = name_arg;
@@ -188,11 +272,12 @@ pub const Registry = struct {
             const leaf = lastSegment(key);
             const ts = try self.runtimeMetadata(collection);
 
+            // plugin_routing uses the loader type name (modules, not module).
             if (ts) |meta| {
                 if (meta.asMap()) |m| {
                     if (m.get("plugin_routing")) |pr_v| {
                         if (pr_v.asMap()) |pr| {
-                            if (pr.get(@tagName(ptype))) |type_v| {
+                            if (pr.get(ptype.dirName())) |type_v| {
                                 if (type_v.asMap()) |type_map| {
                                     if (type_map.get(leaf)) |entry_v| {
                                         if (entry_v.asMap()) |entry| {

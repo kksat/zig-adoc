@@ -1,0 +1,6 @@
+namespace: adoc_test
+name: testcoll
+version: 1.2.3
+readme: README.md
+authors:
+  - zig-adoc comparison harness

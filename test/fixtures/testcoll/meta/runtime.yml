@@ -1,0 +1,13 @@
+---
+plugin_routing:
+  modules:
+    redirect_src:
+      redirect: adoc_test.testcoll.redirect_target
+    removed_module:
+      tombstone:
+        warning_text: removed in 2.0.0, use simple instead
+    redirect_chain_a:
+      redirect: adoc_test.testcoll.redirect_chain_b
+  action:
+    redirect_action:
+      redirect: adoc_test.testcoll.with_action

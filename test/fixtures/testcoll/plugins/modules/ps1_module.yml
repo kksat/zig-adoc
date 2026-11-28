@@ -1,0 +1,18 @@
+DOCUMENTATION:
+  module: ps1_module
+  short_description: Powershell module with a sidecar
+  description:
+    - Documented in a sidecar YAML file.
+  options:
+    x:
+      description: X.
+      type: str
+      required: true
+RETURN:
+  result:
+    description: Result.
+    type: str
+EXAMPLES: |
+  - name: Use ps1_module
+    adoc_test.testcoll.ps1_module:
+      x: hello

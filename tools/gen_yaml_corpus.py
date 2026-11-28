@@ -14,6 +14,7 @@ indent=4) so the Zig side compares byte-for-byte.
 from __future__ import annotations
 
 import ast
+import datetime
 import json
 import sys
 from pathlib import Path
@@ -166,7 +167,16 @@ def render_expected(text: str):
     except Exception:
         return ("error", None)
     try:
-        return ("json", json.dumps(data, sort_keys=True, indent=4))
+        # AnsibleJSONEncoder renders datetimes via .isoformat()
+        return (
+            "json",
+            json.dumps(
+                data,
+                sort_keys=True,
+                indent=4,
+                default=lambda o: o.isoformat() if isinstance(o, (datetime.date, datetime.datetime)) else str(o),
+            ),
+        )
     except Exception:
         return ("unserializable", None)
 

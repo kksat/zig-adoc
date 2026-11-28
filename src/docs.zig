@@ -49,10 +49,13 @@ pub fn getPluginDocs(
     name: []const u8,
     opts: Options,
 ) Error!Entry {
-    const resolved = registry.resolve(ptype, name) catch |e| switch (e) {
+    const resolve_result = registry.resolveResult(ptype, name) catch |e| switch (e) {
         error.NotFound => return error.NotFound,
-        error.Removed => return error.Removed,
         else => return error.OutOfMemory,
+    };
+    const resolved = switch (resolve_result) {
+        .resolved => |r| r,
+        .removed => |msg| return errEntry(a, opts, "Missing documentation or could not parse documentation: {s}", .{msg}),
     };
 
     // Docfile: the plugin file, or an adjacent sidecar for non-doc
@@ -68,16 +71,28 @@ pub fn getPluginDocs(
     }
 
     // Read docstrings.
-    var strings = readDocstrings(a, io, docfile) catch {
-        return errEntry(a, opts, "Missing documentation or could not parse documentation: Unable to parse documentation in python file '{s}'", .{docfile});
+    var strings: pydoc.Docstrings = blk: {
+        const r = readDocstrings(a, io, docfile) catch {
+            return errEntry(a, opts, "Missing documentation or could not parse documentation: Unable to read documentation file '{s}'", .{docfile});
+        };
+        switch (r) {
+            .strings => |s| break :blk s,
+            .tokenize_error => |tok_err| {
+                return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} did not contain a DOCUMENTATION attribute ({s}). {s}", .{ name, docfile, tok_err });
+            },
+        }
     };
 
-    // DOCUMENTATION: literal or YAML-parsed text.
+    // DOCUMENTATION: literal or YAML-parsed text. YAML parse failures are
+    // errors (get_docstring runs with ignore_errors=False), not silently
+    // dropped.
     var doc: ?Value = null;
     if (strings.documentation.literal) |lit| {
         doc = lit;
     } else if (strings.documentation.text) |text| {
-        doc = yaml.parse(a, text) catch null;
+        doc = yaml.parse(a, text) catch {
+            return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} did not contain a DOCUMENTATION attribute ({s}). {s}", .{ name, docfile, yamlFailureText() });
+        };
     }
 
     // No doc in the primary file: try adjacent docfiles (jinja2 plugins
@@ -86,7 +101,11 @@ pub fn getPluginDocs(
         const base = lastSegment(resolved.fqcn);
         if (adjacentDocfiles(a, io, docfile, base)) |candidates| {
             for (candidates) |cand| {
-                const adj_strings = readDocstrings(a, io, cand) catch continue;
+                const adj_r = readDocstrings(a, io, cand) catch continue;
+                const adj_strings = switch (adj_r) {
+                    .strings => |s| s,
+                    .tokenize_error => continue,
+                };
                 var adj_doc: ?Value = null;
                 if (adj_strings.documentation.literal) |lit| {
                     adj_doc = lit;
@@ -182,6 +201,12 @@ fn errEntry(a: Allocator, opts: Options, comptime fmt: []const u8, args: anytype
     return .{ .failed = msg };
 }
 
+/// Text for the most recent yaml parse failure (approximates PyYAML's
+/// error reprs; message detail is a documented deviation).
+fn yamlFailureText() []const u8 {
+    return yaml.failure.msg;
+}
+
 fn lastSegment(fqcn: []const u8) []const u8 {
     if (std.mem.lastIndexOfScalar(u8, fqcn, '.')) |i| return fqcn[i + 1 ..];
     return fqcn;
@@ -207,9 +232,16 @@ fn adjacentDocfiles(a: Allocator, io: std.Io, path: []const u8, base: []const u8
     return out.items;
 }
 
+const ReadResult = union(enum) {
+    strings: pydoc.Docstrings,
+    /// Python tokenize-level failure (unterminated string literal): the
+    /// TokenError message text python would report.
+    tokenize_error: []const u8,
+};
+
 /// read_docstring: python files via pydoc extraction, yml sidecars parsed as
 /// whole YAML documents with the four top-level keys.
-fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !pydoc.Docstrings {
+fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !ReadResult {
     const ext = std.fs.path.extension(path);
     if (std.mem.eql(u8, ext, ".yml") or std.mem.eql(u8, ext, ".yaml")) {
         const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
@@ -246,10 +278,13 @@ fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !pydoc.Docstrings 
                 }
             }
         }
-        return result;
+        return .{ .strings = result };
     }
     const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
-    return pydoc.extract(a, text);
+    if (pydoc.scanTokenizeError(a, text)) |tok_err| {
+        return .{ .tokenize_error = tok_err };
+    }
+    return .{ .strings = try pydoc.extract(a, text) };
 }
 
 // ----------------------------------------------------------------------

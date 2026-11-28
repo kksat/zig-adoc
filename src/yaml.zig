@@ -1151,8 +1151,71 @@ fn resolveScalar(a: Allocator, s: []const u8) !Value {
     if (isBoolToken(s)) return Value{ .bool = s[0] == 'y' or s[0] == 'Y' or s[0] == 't' or s[0] == 'T' or (s[0] == 'o' and s[1] == 'n') or (s[0] == 'O' and s[1] == 'n') };
     if (try parseIntToken(a, s)) |v| return v;
     if (try parseFloatToken(a, s)) |v| return v;
-    if (isTimestampToken(s)) return Value{ .timestamp = s };
+    if (isTimestampToken(s)) return Value{ .timestamp = try renderTimestampIso(a, s) };
     return Value{ .string = s };
+}
+
+/// Render a timestamp-shaped scalar as datetime.isoformat() would:
+/// 'YYYY-MM-DD' for dates, 'YYYY-MM-DDTHH:MM:SS[.ffffff][±HH:MM]' with a
+/// padded microsecond fraction and a normalized timezone offset.
+fn renderTimestampIso(a: Allocator, s: []const u8) ![]const u8 {
+    if (s.len == 10) return s; // ymd is already canonical
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, s[0..10]); // date
+    try out.append(a, 'T');
+    // hours may be 1-2 digits in the yaml 1.1 regex
+    var i: usize = 11;
+    const h_start = i;
+    while (i < s.len and isDec(s[i])) i += 1;
+    const hours = s[h_start..i];
+    if (hours.len == 1) try out.append(a, '0');
+    try out.appendSlice(a, hours);
+    try out.appendSlice(a, s[i .. i + 3]); // :MM
+    var rest = s[i + 3 ..]; // :SS...
+    try out.appendSlice(a, rest[0..3]); // :SS
+    rest = rest[3..];
+    if (rest.len > 0 and rest[0] == '.') {
+        // fraction: pad to 6 digits; all-zero fractions are omitted
+        var frac: [6]u8 = .{ '0', '0', '0', '0', '0', '0' };
+        var n: usize = 0;
+        var j: usize = 1;
+        while (j < rest.len and isDec(rest[j])) : (j += 1) {
+            if (n < 6) {
+                frac[n] = rest[j];
+                n += 1;
+            }
+        }
+        const all_zero = blk: {
+            for (frac) |c| {
+                if (c != '0') break :blk false;
+            }
+            break :blk true;
+        };
+        if (!all_zero) {
+            try out.append(a, '.');
+            try out.appendSlice(a, &frac);
+        }
+        rest = rest[j..];
+    }
+    if (rest.len == 0) return out.items;
+    if (rest[0] == 'Z') {
+        try out.appendSlice(a, "+00:00");
+        return out.items;
+    }
+    // ±H, ±HH, or ±HH:MM
+    try out.append(a, rest[0]);
+    var k: usize = 1;
+    const oh_start = k;
+    while (k < rest.len and isDec(rest[k])) k += 1;
+    const oh = rest[oh_start..k];
+    if (oh.len == 1) try out.append(a, '0');
+    try out.appendSlice(a, oh);
+    if (k < rest.len and rest[k] == ':') {
+        try out.appendSlice(a, rest[k .. k + 3]);
+    } else {
+        try out.appendSlice(a, ":00");
+    }
+    return out.items;
 }
 
 fn isNullToken(s: []const u8) bool {
@@ -1328,12 +1391,17 @@ fn isTimestampToken(s: []const u8) bool {
         return isDigits4(s[0..4]) and s[4] == '-' and isDigits2(s[5..7]) and s[7] == '-' and isDigits2(s[8..10]);
     }
     // ymd HMS(.frac)?(Z|±HH(:MM)?) with T/t/space separator
-    if (s.len < 19) return false;
+    if (s.len < 17) return false; // YYYY-MM-DD H:MM:SS
     if (!(isDigits4(s[0..4]) and s[4] == '-' and isDigits2(s[5..7]) and s[7] == '-' and isDigits2(s[8..10]))) return false;
     const sep = s[10];
     if (sep != 'T' and sep != 't' and sep != ' ') return false;
-    if (!(isDigits2(s[11..13]) and s[13] == ':' and isDigits2(s[14..16]) and s[16] == ':' and isDigits2(s[17..19]))) return false;
-    var i: usize = 19;
+    // hours may be 1-2 digits ([0-9][0-9]?); minutes and seconds are 2.
+    var i: usize = 11;
+    if (i >= s.len or !isDec(s[i])) return false;
+    i += 1;
+    if (i < s.len and isDec(s[i])) i += 1;
+    if (!(i + 5 < s.len and s[i] == ':' and isDigits2(s[i + 1 .. i + 3]) and s[i + 3] == ':' and isDigits2(s[i + 4 .. i + 6]))) return false;
+    i += 6;
     if (i < s.len and s[i] == '.') {
         i += 1;
         const frac_start = i;
@@ -1662,16 +1730,15 @@ test "non-string keys stringify" {
     try expectJson("1: x\ntrue: y", "{\"1\": \"x\", \"true\": \"y\"}");
 }
 
-test "timestamp resolution" {
+test "timestamp resolution serializes as ISO" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const v = (try parse(a, "k: 2001-12-14")).?;
+    try expectJson("k: 2001-12-14", "{\"k\": \"2001-12-14\"}");
+    const v = (try parse(a, "k: 2001-12-14t21:59:43.10-05:00")).?;
     try testing.expect(v.asMap().?.get("k").? == .timestamp);
-    // json write must fail like python's json.dumps on datetime
-    var buf: [64]u8 = undefined;
-    var fw = std.Io.Writer.fixed(&buf);
-    try testing.expectError(error.WriteFailed, value_mod.writeJson(&fw, v, 0));
+    try expectJson("k: 2001-12-14t21:59:43.10-05:00", "{\"k\": \"2001-12-14T21:59:43.100000-05:00\"}");
+    try expectJson("k: 2001-12-14 9:59:43", "{\"k\": \"2001-12-14T09:59:43\"}");
 }
 
 test "doc markers" {
