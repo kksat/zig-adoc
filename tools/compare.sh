@@ -8,9 +8,9 @@
 # to the ansible-doc binary on PATH.
 set -euo pipefail
 
-ROOT="${1:?usage: compare.sh <collections-root> [ansible-home]}"
+ROOT="$(cd "${1:?usage: compare.sh <collections-root> [ansible-home]}" && pwd)"
 if [[ $# -ge 2 ]]; then
-    ANSIBLE_HOME="$2"
+    ANSIBLE_HOME="$(cd "$2" && pwd)"
 else
     # Locate the ansible package of the python that runs ansible-doc.
     ANSIBLE_PY="$(head -1 "$(command -v ansible-doc)" | sed 's/^#!//')"
