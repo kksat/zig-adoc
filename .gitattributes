@@ -1,0 +1,6 @@
+# The golden dump test compares bytes, and the fixture collections feed a
+# byte-parity pipeline: checkouts must be line-ending-stable across
+# platforms. Windows runner images set core.autocrlf=true, which would
+# silently CRLF-convert the golden JSON and the fixtures. Disable all
+# text conversion repo-wide.
+* -text
