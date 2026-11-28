@@ -26,7 +26,7 @@ using `community.general` and a generated collection exercising edge cases.
 
 Complete for the pinned reference version, with **byte-identical output**:
 `zig build compare` runs real `ansible-doc --metadata-dump` (pinned
-ansible-core 2.18.20) against `adoc --metadata-dump` over community.general
+ansible-core 2.22.0) against `adoc --metadata-dump` over community.general
 11.4.0, a generated edge-case collection (redirects, tombstones, sidecar
 docs, fragment variables, roles, error paths), and the full ansible.builtin
 set — and requires the outputs to match byte for byte (~8 MB of JSON).
@@ -45,12 +45,14 @@ Components:
   enumeration (incl. static `filters()`/`tests()` extraction for jinja2
   types), `plugin_routing` redirects/tombstones;
 - `docs.zig` — fragment resolution and merging, version/collection
-  decoration, `has_action`, sidecar docs;
+  decoration, `has_action`, sidecar docs, and the synthesized Jinja2
+  builtin stub docs;
 - `dump.zig` — streaming `--metadata-dump` orchestration: bounded-window
   parallel extraction with recyclable per-task arenas, sorted-order JSON
   emission straight to the writer;
-- `roles.zig` / `keywords.zig` — role argument specs (streamed per role)
-  and vendored keyword data.
+- `roles.zig` / `keywords.zig` / `jinja.zig` — role argument specs
+  (streamed per role), vendored keyword data, and vendored Jinja2 builtin
+  filter/test data for the stub docs.
 
 Known deviations (see `docs/parity.md`): error-entry message tails embed
 PyYAML-internal reprs that we approximate, and a few parser leniencies for

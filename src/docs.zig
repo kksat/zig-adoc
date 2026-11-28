@@ -11,6 +11,7 @@ const value_mod = @import("value.zig");
 const yaml = @import("yaml.zig");
 const pydoc = @import("pydoc.zig");
 const plugins_mod = @import("plugins.zig");
+const jinja = @import("jinja.zig");
 const Value = value_mod.Value;
 const Map = value_mod.Map;
 const PluginType = model.PluginType;
@@ -60,8 +61,18 @@ pub fn getPluginDocs(
     };
     const resolved = switch (resolve_result) {
         .resolved => |r| r,
-        .removed => |msg| return errEntry(a, opts, "Missing documentation or could not parse documentation: {s}", .{msg}),
+        .removed => |msg| return errEntry(a, opts, ptype, name, "{s}", .{msg}),
     };
+
+    // Jinja2-builtin-only plugins have no backing file: ansible resolves
+    // them inside the jinja2 package, finds no DOCUMENTATION there, and
+    // falls back to the synthesized stub doc.
+    if (resolved.path.len == 0) {
+        if (jinja.description(a, ptype, resolved.fqcn)) |desc| {
+            return jinjaStub(a, ptype, resolved.fqcn, desc);
+        }
+        return error.NotFound;
+    }
 
     // Docfile: the plugin file, or an adjacent sidecar for non-doc
     // extensions (e.g. .ps1 modules documented in .yml).
@@ -70,7 +81,7 @@ pub fn getPluginDocs(
     if (!std.mem.eql(u8, ext, ".py") and !std.mem.eql(u8, ext, ".yml") and !std.mem.eql(u8, ext, ".yaml")) {
         const base = lastSegment(resolved.fqcn);
         const adjacent = adjacentDocfile(a, io, docfile, base) orelse {
-            return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} cannot contain DOCUMENTATION nor does it have a companion documentation file", .{resolved.fqcn});
+            return errEntry(a, opts, ptype, name, "{s} cannot contain DOCUMENTATION nor does it have a companion documentation file", .{resolved.fqcn});
         };
         docfile = adjacent;
     }
@@ -78,12 +89,12 @@ pub fn getPluginDocs(
     // Read docstrings.
     var strings: pydoc.Docstrings = blk: {
         const r = readDocstrings(a, scratch, io, docfile) catch {
-            return errEntry(a, opts, "Missing documentation or could not parse documentation: Unable to read documentation file '{s}'", .{docfile});
+            return errEntry(a, opts, ptype, name, "Unable to read documentation file '{s}'", .{docfile});
         };
         switch (r) {
             .strings => |s| break :blk s,
             .tokenize_error => |tok_err| {
-                return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} did not contain a DOCUMENTATION attribute ({s}). {s}", .{ name, docfile, tok_err });
+                return errEntry(a, opts, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, tok_err });
             },
         }
     };
@@ -96,7 +107,7 @@ pub fn getPluginDocs(
         doc = lit;
     } else if (strings.documentation.text) |text| {
         doc = yaml.parse(a, text) catch {
-            return errEntry(a, opts, "Missing documentation or could not parse documentation: {s} did not contain a DOCUMENTATION attribute ({s}). {s}", .{ name, docfile, yamlFailureText() });
+            return errEntry(a, opts, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, yamlFailureText() });
         };
     }
 
@@ -128,10 +139,10 @@ pub fn getPluginDocs(
     }
 
     if (doc == null or doc.? == .null) {
-        return errEntry(a, opts, "Missing documentation or could not parse documentation: No documentation available for {s} ({s})", .{ resolved.fqcn, docfile });
+        return errEntry(a, opts, ptype, name, "No documentation available for {s} plugin '{s}' in '{s}'.", .{ @tagName(ptype), resolved.fqcn, docfile });
     }
     if (doc.?.asMap() == null) {
-        return errEntry(a, opts, "Missing documentation or could not parse documentation: DOCUMENTATION for {s} is not a mapping", .{resolved.fqcn});
+        return errEntry(a, opts, ptype, name, "DOCUMENTATION for {s} is not a mapping", .{resolved.fqcn});
     }
 
     const is_module = ptype == .module;
@@ -140,7 +151,7 @@ pub fn getPluginDocs(
     decorateVersions(a, doc.?, resolved.collection, is_module, false) catch return error.OutOfMemory;
     addFragments(a, scratch, io, registry, doc.?, docfile, is_module) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return errEntry(a, opts, "Missing documentation or could not parse documentation: {s}", .{fragError(e)}),
+        else => return errEntry(a, opts, ptype, name, "{s}", .{fragError(e)}),
     };
 
     // RETURN.
@@ -196,17 +207,62 @@ pub fn getPluginDocs(
         var discard_buf: [4096]u8 = undefined;
         var dw: std.Io.Writer.Discarding = .init(&discard_buf);
         value_mod.writeJson(&dw.writer, combined, 0) catch {
-            return errEntry(a, opts, "Cannot serialize documentation as JSON: Object of type {s} is not JSON serializable", .{"timestamp"});
+            const msg = std.fmt.allocPrint(a, "Cannot serialize documentation as JSON: Object of type {s} is not JSON serializable", .{"timestamp"}) catch return error.OutOfMemory;
+            return .{ .failed = msg };
         };
     }
 
     return .{ .docs = combined };
 }
 
-fn errEntry(a: Allocator, opts: Options, comptime fmt: []const u8, args: anytype) Error!Entry {
+fn errEntry(a: Allocator, opts: Options, ptype: PluginType, name: []const u8, comptime fmt: []const u8, args: anytype) Error!Entry {
+    // ansible-doc (2.19+) falls back to a synthesized stub doc for Jinja2
+    // builtin filter/test names whenever loading real documentation raises,
+    // before any error reporting (DocCLI._get_plugin_docs_with_jinja2_builtins).
+    if (ptype.isJinja2()) {
+        if (jinja.description(a, ptype, name)) |desc| {
+            return jinjaStub(a, ptype, name, desc);
+        }
+    }
     if (!opts.no_fail_on_errors) return error.Failed;
-    const msg = std.fmt.allocPrint(a, fmt, args) catch return error.OutOfMemory;
+    // doc.py: {'error': f"Missing documentation (or could not parse
+    // documentation): {ex}."}
+    const inner = std.fmt.allocPrint(a, fmt, args) catch return error.OutOfMemory;
+    const msg = std.fmt.allocPrint(a, "Missing documentation (or could not parse documentation): {s}.", .{inner}) catch return error.OutOfMemory;
     return .{ .failed = msg };
+}
+
+/// Synthesized stub doc for a Jinja2 builtin filter/test plugin
+/// (DocCLI._get_plugin_docs_with_jinja2_builtins): short description from
+/// the jinja2 docstrings, no examples/return/metadata.
+fn jinjaStub(a: Allocator, ptype: PluginType, name: []const u8, desc: []const u8) Error!Entry {
+    const short = lastSegment(name);
+    const long_name = if (std.mem.startsWith(u8, name, "ansible.builtin."))
+        name
+    else
+        std.fmt.allocPrint(a, "ansible.builtin.{s}", .{short}) catch return error.OutOfMemory;
+    const type_word = @tagName(ptype);
+    const doc = Value.newMap(a) catch return error.OutOfMemory;
+    const dm = doc.asMap().?;
+    dm.put(a, "collection", Value{ .string = "ansible.builtin" }) catch return error.OutOfMemory;
+    dm.put(a, "plugin_name", Value{ .string = long_name }) catch return error.OutOfMemory;
+    dm.put(a, "filename", Value{ .string = "" }) catch return error.OutOfMemory;
+    dm.put(a, "short_description", Value{ .string = desc }) catch return error.OutOfMemory;
+    const note = std.fmt.allocPrint(a, "This is the Jinja builtin {s} plugin '{s}'.", .{ type_word, short }) catch return error.OutOfMemory;
+    const see = std.fmt.allocPrint(a, "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-{s}s.{s})", .{ type_word, short }) catch return error.OutOfMemory;
+    const list = a.alloc(Value, 3) catch return error.OutOfMemory;
+    list[0] = Value{ .string = desc };
+    list[1] = Value{ .string = note };
+    list[2] = Value{ .string = see };
+    dm.put(a, "description", Value{ .list = list }) catch return error.OutOfMemory;
+
+    const combined = Value.newMap(a) catch return error.OutOfMemory;
+    const cm = combined.asMap().?;
+    cm.put(a, "doc", doc) catch return error.OutOfMemory;
+    cm.put(a, "examples", Value.null) catch return error.OutOfMemory;
+    cm.put(a, "return", Value.null) catch return error.OutOfMemory;
+    cm.put(a, "metadata", Value.null) catch return error.OutOfMemory;
+    return .{ .docs = combined };
 }
 
 /// Text for the most recent yaml parse failure (approximates PyYAML's

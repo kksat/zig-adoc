@@ -12,6 +12,7 @@ pub const plugins = @import("plugins.zig");
 pub const docs = @import("docs.zig");
 pub const roles = @import("roles.zig");
 pub const keywords = @import("keywords.zig");
+pub const jinja = @import("jinja.zig");
 pub const dump = @import("dump.zig");
 
 test {
@@ -24,4 +25,5 @@ test {
     _ = @import("docs.zig");
     _ = @import("roles.zig");
     _ = @import("keywords.zig");
+    _ = @import("jinja.zig");
 }

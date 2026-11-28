@@ -1172,17 +1172,21 @@ pub fn scanTokenizeError(a: Allocator, source: []const u8) ?[]const u8 {
     return null;
 }
 
-/// Scan one string literal (cursor at the opening quote); on unterminated
-/// literals returns the TokenError message with the position of the quote.
+/// Line-start offset of `pos` within the source.
 fn lineStartOf(p: *const PyParser, pos: usize) usize {
     var i = pos;
     while (i > 0 and p.src[i - 1] != '\n') i -= 1;
     return i;
 }
 
+/// Scan one string literal (cursor at the opening quote); on unterminated
+/// literals returns the SyntaxError message text python's ast.parse would
+/// report: "unterminated ... string literal (detected at line N)
+/// (<unknown>, line M)" — M is the line of the opening quote, N the line
+/// where the problem was detected (the final source line for EOF, the line
+/// of the terminating EOL for single-quoted strings).
 fn scanLiteralForTokenize(p: *PyParser) ?[]const u8 {
     const quote_row = p.line;
-    const quote_col = p.pos - lineStartOf(p, p.pos);
     const quote = p.peek();
     var triple = false;
     if (p.peekAt(1) == quote and p.peekAt(2) == quote) triple = true;
@@ -1193,12 +1197,14 @@ fn scanLiteralForTokenize(p: *PyParser) ?[]const u8 {
     }
     while (true) {
         if (p.eof()) {
-            return std.fmt.allocPrint(p.a, "('EOF in multi-line string', ({d}, {d}))", .{ quote_row, quote_col }) catch null;
+            // EOF: detected on the line of the last character of the source.
+            const last_line = 1 + std.mem.count(u8, p.src[0 .. p.src.len - 1], "\n");
+            return std.fmt.allocPrint(p.a, "unterminated triple-quoted string literal (detected at line {d}) (<unknown>, line {d})", .{ last_line, quote_row }) catch null;
         }
         const c = p.peek();
         if (c == '\n' or c == '\r') {
             if (!triple) {
-                return std.fmt.allocPrint(p.a, "('EOL in single-quoted string', ({d}, {d}))", .{ quote_row, quote_col }) catch null;
+                return std.fmt.allocPrint(p.a, "unterminated string literal (detected at line {d}) (<unknown>, line {d})", .{ p.line, quote_row }) catch null;
             }
             p.adv();
             continue;

@@ -25,7 +25,7 @@ test "keywords data parses" {
     const v = try dumpKeywords(arena.allocator());
     const m = v.asMap().?;
     try std.testing.expect(m.count() > 50);
-    // Spot checks against the ansible-core 2.18 vendored data.
+    // Spot checks against the ansible-core 2.22 vendored data.
     const any_err = m.get("any_errors_fatal").?.asMap().?;
     try std.testing.expectEqualStrings("Force any un-handled task errors on any host to propagate to all hosts and end the play.", any_err.get("description").?.str().?);
     try std.testing.expectEqualStrings("bool", any_err.get("type").?.str().?);

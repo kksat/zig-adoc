@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Keep the pinned ansible-core reference version in requirements.txt
+  # current (drives the parity comparison environment).
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: monthly

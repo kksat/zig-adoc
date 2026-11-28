@@ -12,6 +12,7 @@ const model = @import("model.zig");
 const collections_mod = @import("collections.zig");
 const value_mod = @import("value.zig");
 const yaml = @import("yaml.zig");
+const jinja = @import("jinja.zig");
 const Value = value_mod.Value;
 const PluginType = model.PluginType;
 
@@ -127,6 +128,19 @@ pub const Registry = struct {
             try self.scanPluginsDir(&map, ptype, dirs, coll.fqcn, false, &.{});
         }
 
+        // ansible.plugins.list: "Add in any builtin Jinja2 plugins that have
+        // not been shadowed in Ansible" — every Jinja2 builtin filter/test
+        // is listed as an ansible.builtin plugin even without a backing
+        // file. Such plugins have no path; their docs are the synthesized
+        // jinja2 stub (see docs.zig).
+        if (ptype.isJinja2()) {
+            for (jinja.names(self.a, ptype)) |n| {
+                if (!map.contains(n)) {
+                    try map.put(n, .{ .name = n, .path = "", .collection = "ansible.builtin" });
+                }
+            }
+        }
+
         self.by_type[idx] = map;
         return &self.by_type[idx].?;
     }
@@ -219,49 +233,66 @@ pub const Registry = struct {
         const tombstone = entry.get("tombstone") orelse return null;
         const ts_map = tombstone.asMap() orelse return null;
 
-        // warning_text = '{fqcn} has been removed.{sep}{warning_text}'
+        // loader.py: warning_text = f'The {fq_name!r} {warning_plugin_type}
+        // has been removed.{sep}{warning_text}' — "module" for modules,
+        // "{type} plugin" otherwise.
+        const type_word = if (ptype == .module) "module" else ptype.dirName();
+        const type_suffix: []const u8 = if (ptype == .module) "" else " plugin";
         var warning: []const u8 = "";
         if (ts_map.get("warning_text")) |w| {
             if (w.str()) |ws| warning = ws;
         }
         var msg: std.ArrayList(u8) = .empty;
-        msg.appendSlice(self.a, key) catch return error.OutOfMemory;
-        msg.appendSlice(self.a, " has been removed.") catch return error.OutOfMemory;
+        const head = std.fmt.allocPrint(self.a, "The '{s}' {s}{s} has been removed.", .{ key, type_word, type_suffix }) catch return error.OutOfMemory;
+        msg.appendSlice(self.a, head) catch return error.OutOfMemory;
         if (warning.len > 0) {
             msg.append(self.a, ' ') catch return error.OutOfMemory;
             msg.appendSlice(self.a, warning) catch return error.OutOfMemory;
         }
-        // get_deprecation_message: terminate with '.' when needed.
-        if (msg.items.len > 0) {
-            const last = msg.items[msg.items.len - 1];
-            if (last != '!' and last != '?' and last != '.') {
-                msg.append(self.a, '.') catch return error.OutOfMemory;
-            }
-        }
 
-        var out: std.ArrayList(u8) = .empty;
-        out.appendSlice(self.a, "[DEPRECATED]: ") catch return error.OutOfMemory;
-        out.appendSlice(self.a, msg.items) catch return error.OutOfMemory;
-        out.appendSlice(self.a, " This feature was removed from ") catch return error.OutOfMemory;
-        var coll_name = collection;
-        if (std.mem.eql(u8, coll_name, "ansible.builtin")) coll_name = "ansible-core";
-        out.appendSlice(self.a, coll_name) catch return error.OutOfMemory;
-        out.append(self.a, ' ') catch return error.OutOfMemory;
+        // _display_utils.get_deprecation_message_with_plugin_info for a
+        // collection deprecator (removed=True): fragments joined with
+        // spaces and terminated with '.'.
+        var dep: std.ArrayList(u8) = .empty;
+        dep.appendSlice(self.a, "This feature was removed from") catch return error.OutOfMemory;
+        const coll_name = collection;
+        if (std.mem.eql(u8, coll_name, "ansible.builtin")) {
+            dep.appendSlice(self.a, " ansible-core") catch return error.OutOfMemory;
+        } else {
+            const cf = std.fmt.allocPrint(self.a, " collection '{s}'", .{coll_name}) catch return error.OutOfMemory;
+            dep.appendSlice(self.a, cf) catch return error.OutOfMemory;
+        }
         if (ts_map.get("removal_date")) |d| {
             if (d.str()) |ds| {
-                const when = std.fmt.allocPrint(self.a, "in a release after {s}.", .{ds}) catch return error.OutOfMemory;
-                out.appendSlice(self.a, when) catch return error.OutOfMemory;
-                return out.items;
+                const when = std.fmt.allocPrint(self.a, " in a release after {s}", .{ds}) catch return error.OutOfMemory;
+                dep.appendSlice(self.a, when) catch return error.OutOfMemory;
+                return joinSentences(self.a, msg.items, dep.items) catch return error.OutOfMemory;
             }
         }
         if (ts_map.get("removal_version")) |v| {
             if (v.str()) |vs| {
-                const when = std.fmt.allocPrint(self.a, "in version {s}.", .{vs}) catch return error.OutOfMemory;
-                out.appendSlice(self.a, when) catch return error.OutOfMemory;
-                return out.items;
+                const when = std.fmt.allocPrint(self.a, " version {s}", .{vs}) catch return error.OutOfMemory;
+                dep.appendSlice(self.a, when) catch return error.OutOfMemory;
             }
         }
-        out.appendSlice(self.a, "in a future release. Please update your playbooks.") catch return error.OutOfMemory;
+        return joinSentences(self.a, msg.items, dep.items) catch return error.OutOfMemory;
+    }
+
+    /// _display_utils.join_sentences: terminate both sentences with '.'
+    /// when needed and join with a single space.
+    fn joinSentences(a: Allocator, first: []const u8, second: []const u8) ![]const u8 {
+        var out: std.ArrayList(u8) = .empty;
+        try out.appendSlice(a, first);
+        if (first.len > 0) {
+            const last = first[first.len - 1];
+            if (last != '!' and last != '?' and last != '.') try out.append(a, '.');
+        }
+        if (second.len > 0) {
+            if (out.items.len > 0) try out.append(a, ' ');
+            try out.appendSlice(a, second);
+            const last = second[second.len - 1];
+            if (last != '!' and last != '?' and last != '.') try out.append(a, '.');
+        }
         return out.items;
     }
 
