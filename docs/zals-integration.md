@@ -9,11 +9,15 @@ zals currently shells out to `ansible-doc` in three places
 | `loadCatalog` | `ansible-doc -l --json -t module` | name → short description catalog |
 | `fetchOne` / `fetchMany` | `ansible-doc --json -t module <names>` | on-miss doc fetches |
 
-With zig-adoc, all three become **in-process lookups over one dump**:
+With zig-adoc, all three become **in-process lookups**:
 `--metadata-dump` is exactly what the library reproduces (byte-identical to
 ansible-core 2.22.0 for community.general 11.4.0 + ansible.builtin), so the
 catalog is the set of `all.module` keys with each `doc.short_description`,
-and per-module fetch is a map lookup. In-process cost for the community.
+and per-module fetch is a map lookup. Better: `adoc.query.Query` is the
+persistent per-context handle — `moduleCatalog()` (the `-l --json`
+equivalent), `getModuleDocs(name)` (the on-miss fetch), `moduleFqcns()`
+(the redirect-aware index), all over one long-lived registry — see
+`docs/embedding.md` for the full surface. In-process cost for the community.
 general + builtin corpus is ~0.14 s and ~10 MB peak RSS in ReleaseFast
 (multi-threaded across cores; `Env.parallel = false` restores single-threaded
 extraction): the dump is **streamed** — plugin docs are extracted on worker
@@ -49,7 +53,11 @@ pub const dump = struct {
         collections_paths: []const []const u8, // roots containing ansible_collections/
         roles_paths: []const []const u8 = &.{},
         legacy_roots: []const []const u8 = &.{},
-        parallel: bool = true,         // worker-thread extraction
+        parallel: bool = true,         // worker-thread extraction (false for LSP embedding)
+        worker_count: ?usize = null,   // extraction thread cap
+        cancel: ?*std.atomic.Value(bool) = null, // cooperative shutdown token
+        check_core_version: bool = true, // error.UnsupportedCore off the parity line
+        stats: ?*Stats = null,         // outcome out-param (survives errors)
     };
     pub const Options = struct {
         no_fail_on_errors: bool = false,   // error entries instead of error.Failed
@@ -60,10 +68,18 @@ pub const dump = struct {
     /// Streams the full json.dumps(sort_keys=True, indent=4) document to
     /// `w` (plus the trailing print() newline). Extraction results are
     /// written and released as the stream progresses, so peak memory stays
-    /// bounded by the extraction window, not the catalog.
+    /// bounded by the extraction window, not the catalog. Returns outcome
+    /// counters (first plugin failure, listed/errored/skipped counts).
     pub fn writeDumpTo(env: Env, options: Options, w: *std.Io.Writer)
-        (error{ OutOfMemory, Failed } || std.Io.Writer.Error)!void;
+        (error{ OutOfMemory, Failed, UnsupportedCore, Cancelled } || std.Io.Writer.Error)!Stats;
+    /// The same pipeline feeding (name, docs.Entry) values to a callback
+    /// sink — no JSON text round-trip (see docs/embedding.md).
+    pub fn dumpEntriesTo(env: Env, options: Options, sink: Sink) anyerror!Stats;
 };
+pub const query = struct { ... };  // persistent per-context handle:
+                                   // moduleCatalog / getModuleDocs / moduleFqcns
+pub const core = struct { ... };   // ansible-core version probe + support matrix
+pub const ansible_home = struct { ... }; // fromVenv / fromExecutable resolvers
 pub const value = struct { ... };   // Value: null|bool|int|float|string|list|map|timestamp
 pub const model = struct { ... };   // PluginType
 ```
@@ -72,6 +88,8 @@ pub const model = struct { ... };   // PluginType
 consumes): maps are ordered with `get/put`, and `writeJson` reproduces
 `json.dumps(..., sort_keys=True, indent=4)` — `toJson` gives the exact
 `ansible-doc --metadata-dump` bytes if they are ever needed verbatim.
+`dumpEntriesTo` skips the text form entirely when ingesting into
+`DocsLibrary`.
 
 ## Suggested zals-side change
 
@@ -85,11 +103,12 @@ pub fn loadMetadataDump(self: *DocsLibrary) bool {
     defer arena.deinit();
 
     var aw: std.Io.Writer.Allocating = .init(arena.allocator());
-    adoc.dump.writeDumpTo(.{
+    _ = adoc.dump.writeDumpTo(.{
         .a = arena.allocator(),
         .io = self.io,
         .ansible_home = self.ansible_home,        // from the selected venv
         .collections_paths = self.collections_paths, // already computed for exec env
+        .parallel = false,                        // run on zals's own pool thread
     }, .{
         .no_fail_on_errors = false,
         .types = &.{.module},
@@ -113,6 +132,11 @@ library (they already exist as `findModule`; after a successful
 `loadMetadataDump` every installed module is present, so the remaining
 `ansible-doc` subprocesses only serve as a fallback when the dump fails —
 or can be dropped along with the `Runner` plumbing for docs entirely).
+Longer term the whole per-context surface maps onto one
+`adoc.query.Query` (see `docs/embedding.md`): `moduleCatalog()` replaces
+`loadCatalog`, `getModuleDocs()` replaces the on-miss `fetchOne`, and
+`moduleFqcns()` replaces zals's own redirect-aware `module_index.zig`
+scan — without paying a full dump per context.
 
 ## venv / execution-context mapping (ADR-0037)
 
@@ -121,8 +145,11 @@ subprocess world passes that as `ANSIBLE_COLLECTIONS_PATH` plus the venv's
 `PATH`. The in-process equivalent needs exactly two inputs, both of which
 zals already computes:
 
-- `ansible_home`: `<venv>/lib/python3.X/site-packages/ansible` — the same
-  prefix zals uses to locate the venv's `ansible-doc` binary today.
+- `ansible_home`: use `adoc.ansible_home.fromVenv(venv_root)` (or
+  `fromExecutable(<venv>/bin/ansible-doc, PATH)`) instead of deriving
+  `<venv>/lib/python3.X/site-packages/ansible` by hand — the resolvers
+  cover the POSIX/Windows/system-install layouts so zals doesn't have to
+  maintain them.
 - `collections_paths`: the venv's collection roots (`<venv>` site-packages
   `ansible_collections` plus the configured `ANSIBLE_COLLECTIONS_PATH` and
   the defaults `~/.ansible/collections`, `/usr/share/ansible/collections`).
@@ -130,6 +157,22 @@ zals already computes:
 Everything else (plugin routing, runtime.yml, doc fragments, jinja2
 sidecars, builtin scan) is derived from those paths, matching
 ansible-doc's own resolution.
+
+## ansible-core version contract and fallback
+
+zals's batched fallback exists because users run whatever core their venv
+has. zig-adoc makes that contract explicit instead of heuristic:
+
+- `adoc.core.probe(ansible_home)` reads the installed `__version__`
+  (zals can fold `v.raw` into `computeFingerprint`, replacing the
+  `ansible-doc --version` subprocess call);
+- `Env.check_core_version = true` (the default) fails the dump with
+  `error.UnsupportedCore` when the installed core is off the parity line —
+  zals maps that to `return false` and falls back to the subprocess
+  cleanly, never silently consuming 2.22-shaped output for a 2.18 venv;
+- a finer policy (e.g. allow the module-only dump on adjacent minors,
+  where no vendored data is involved) can probe via `adoc.core.support`
+  and set `check_core_version = false` deliberately.
 
 ## Versioning and the keyword data caveat
 
@@ -147,17 +190,22 @@ and `jinja_data.json` and surfaces any behavioral drift as a diff.
 
 ## Migration path
 
-1. Add the `adoc` dependency (vendored tarball like `zig_cel`).
+1. Add the `adoc` dependency (tagged tarball — see "Releases" in the
+   README for the pin/upgrade procedure).
 2. Add `ingestAdocModules` next to `ingestDocs`; keep `loadMetadataDump`'s
    signature and bool result so callers (bootstrap, cache seeding) are
    untouched. Keep `ansible_home`/`collections_paths` on `DocsLibrary`,
-   populated from the selected-venv context.
+   populated from the selected-venv context via `adoc.ansible_home`.
+   Wire `Env.stats` and `Env.cancel` into zals's bootstrap logging and
+   shutdown token while you're there.
 3. Flip `loadMetadataDump` to the in-process call behind the existing
    cache fingerprint (the on-disk cache format is unaffected — it stores
-   the ingested module view, not the dump).
+   the ingested module view, not the dump). Map `error.UnsupportedCore`
+   to the existing subprocess fallback path.
 4. Let `loadCatalog`/`fetchMany` remain as subprocess fallbacks initially;
-   once the in-process dump is trusted, fold them into library reads and
-   drop the docs `Runner` dependency (one less exec surface in the server).
+   once the in-process dump is trusted, fold them into `adoc.query.Query`
+   reads and drop the docs `Runner` dependency (one less exec surface in
+   the server).
 
 ## What is deliberately out of scope
 

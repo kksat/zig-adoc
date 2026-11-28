@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly drift probe: re-run the pinned parity gate so upstream
+    # changes (community.general releases, ansible-core patches) that
+    # break byte-parity surface as failures instead of surprises.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      ansible_core_version:
+        description: "ansible-core version for the compare job (empty = the pinned version)"
+        required: false
+        default: ""
+
+jobs:
+  test:
+    name: unit + golden tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.17.1
+      - name: zig build test
+        run: zig build test
+
+  # Parity gate on every push: byte-compare --metadata-dump against real
+  # ansible-doc over community.general + the edge-case fixture collection
+  # + full ansible.builtin. Only the pinned core version is byte-guaranteed
+  # (see the support matrix in README.md); other versions can be probed
+  # manually via workflow_dispatch with an explicit version input.
+  compare:
+    name: parity vs ansible-doc
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANSIBLE_CORE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.ansible_core_version || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.17.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: cache compare environment
+        uses: actions/cache@v4
+        with:
+          path: .compare-env
+          key: compare-env-${{ runner.os }}-${{ hashFiles('requirements.txt') }}-${{ env.ANSIBLE_CORE_VERSION }}
+      - name: zig build compare
+        run: zig build compare
