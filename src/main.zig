@@ -160,8 +160,11 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
         },
     };
 
-    const json = try value.toJson(a);
-    var stdout = std.Io.File.stdout();
-    try stdout.writeStreamingAll(io, json);
-    try stdout.writeStreamingAll(io, "\n");
+    // Stream the JSON directly to stdout: no full-document buffer is
+    // materialized, so peak memory stays at the dump value itself.
+    var out_buf: [64 * 1024]u8 = undefined;
+    var fw = std.Io.File.stdout().writer(io, &out_buf);
+    try adoc.value.writeJson(&fw.interface, value, 0);
+    try fw.interface.writeAll("\n");
+    try fw.interface.flush();
 }

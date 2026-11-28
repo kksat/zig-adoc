@@ -5,7 +5,32 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 pub fn readFile(a: Allocator, io: std.Io, path: []const u8, max_bytes: usize) ?[]u8 {
-    return std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(max_bytes)) catch null;
+    var file = std.Io.Dir.cwd().openFile(io, path, .{}) catch return null;
+    defer file.close(io);
+    var fr = file.reader(io, &.{});
+    // Size the buffer up front from the file metadata and read in one go:
+    // std.Io.Dir.readFileAlloc instead streams through a zero-buffer
+    // reader into a doubling writer, costing several syscalls and realloc
+    // copies per file.
+    const size = fr.getSize() catch return readAllGrowing(a, io, &fr, max_bytes);
+    if (size > max_bytes) return null;
+    const buf = a.alloc(u8, @intCast(size)) catch return null;
+    fr.interface.readSliceAll(buf) catch return null;
+    return buf;
+}
+
+/// Fallback for non-regular files (getSize fails): bounded chunked reads.
+fn readAllGrowing(a: Allocator, io: std.Io, fr: *std.Io.File.Reader, max_bytes: usize) ?[]u8 {
+    _ = io;
+    var aw: std.Io.Writer.Allocating = .init(a);
+    errdefer aw.deinit();
+    var chunk: [64 * 1024]u8 = undefined;
+    while (aw.written().len <= max_bytes) {
+        const n = fr.interface.readSliceShort(&chunk) catch return null;
+        if (n == 0) return aw.toOwnedSlice() catch null;
+        aw.writer.writeAll(chunk[0..n]) catch return null;
+    }
+    return null;
 }
 
 pub fn fileExists(io: std.Io, path: []const u8) bool {

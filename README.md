@@ -55,6 +55,18 @@ invalid input. Valid collections compare byte-identically.
 
 See `docs/zals-integration.md` for the proposed zals integration.
 
+## Performance
+
+Plugin-doc extraction runs on worker threads (one per core; `Env.parallel =
+false` for single-threaded embedding), with per-worker scratch arenas so
+file bytes never strand in the retained dump, streaming JSON output, and
+cached action/fragment lookups. On the pinned corpus (community.general
+11.4.0 + adoc_test + full ansible.builtin, 4 vCPU), ReleaseFast builds of
+`adoc --metadata-dump` run ~30x faster than `ansible-doc --metadata-dump`
+at a third of the peak memory. Build with
+`zig build -Doptimize=ReleaseFast` for production use (the plain
+`zig build` debug binary is ~8x slower).
+
 ## Usage
 
 ```

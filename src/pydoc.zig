@@ -198,13 +198,6 @@ fn assignEntry(e: *Entry, val: ParsedValue) !void {
     }
 }
 
-const StringLit = struct {
-    text: []const u8,
-    raw: bool,
-    bytes: bool,
-    fstring: bool,
-};
-
 /// Value of a parsed expression: constant string, literal container, or
 /// "other" (not literal_eval-able).
 const ParsedValue = union(enum) {
@@ -407,11 +400,22 @@ const PyParser = struct {
         return .str; // single 'r'? handled above; single others
     }
 
-    /// Scan a string literal starting at the quote (or at the prefix, in
-    /// which case the caller already consumed the prefix). Returns the
-    /// decoded content. Raw strings keep backslashes; escape processing
-    /// follows CPython for the rest.
-    fn scanString(p: *PyParser) error{ Unterminated, UnsupportedEscape, OutOfMemory }!StringLit {
+    /// Scan a string literal starting at the quote, discarding its
+    /// content: advance past the closing quote without materializing
+    /// anything (used when skipping statements).
+    fn scanString(p: *PyParser) error{ Unterminated, OutOfMemory }!void {
+        _ = p.scanStringEnd() catch |e| switch (e) {
+            error.Unterminated => return error.Unterminated,
+            error.UnsupportedEscape => return error.OutOfMemory,
+        };
+    }
+
+    /// Advance from the opening quote to just past the closing quote.
+    /// Returns the content span and whether any backslash appeared in it
+    /// (the caller decides how to decode). Raw-prefix semantics (backslash
+    /// kept, quote still escapable) are the caller's concern; here a
+    /// backslash always shields the following character.
+    fn scanStringEnd(p: *PyParser) error{ Unterminated, UnsupportedEscape }!SpanInfo {
         const quote = p.peek();
         var triple = false;
         if (p.peekAt(1) == quote and p.peekAt(2) == quote) triple = true;
@@ -420,47 +424,42 @@ const PyParser = struct {
             p.adv();
             p.adv();
         }
-
-        var out: std.ArrayList(u8) = .empty;
+        const content_start = p.pos;
+        var saw_backslash = false;
         while (true) {
             if (p.eof()) return error.Unterminated;
             const c = p.peek();
             if (c == quote) {
                 if (!triple) {
                     p.adv();
-                    break;
+                    return .{ .start = content_start, .end = p.pos - 1, .saw_backslash = saw_backslash };
                 }
                 if (p.peekAt(1) == quote and p.peekAt(2) == quote) {
+                    const content_end = p.pos;
                     p.adv();
                     p.adv();
                     p.adv();
-                    break;
+                    return .{ .start = content_start, .end = content_end, .saw_backslash = saw_backslash };
                 }
-                try out.append(p.a, c);
                 p.adv();
                 continue;
             }
             if (!triple and (c == '\n' or c == '\r')) return error.Unterminated;
             if (c == '\\') {
+                saw_backslash = true;
                 p.adv();
                 if (p.eof()) return error.Unterminated;
-                const e = p.peek();
-                if (e == '\n' or e == '\r') {
-                    // line continuation: remove the break, keep following
-                    // whitespace
-                    p.adv();
-                    continue;
-                }
-                try out.append(p.a, '\\');
-                try out.append(p.a, e);
+                // the escaped character never terminates the literal; for
+                // span-copy purposes (saw_backslash is then true) the exact
+                // newline handling does not matter
                 p.adv();
                 continue;
             }
-            try out.append(p.a, c);
             p.adv();
         }
-        return .{ .text = out.items, .raw = false, .bytes = false, .fstring = false };
     }
+
+    const SpanInfo = struct { start: usize, end: usize, saw_backslash: bool };
 
     /// Parse a string literal with an optional prefix, starting at the
     /// prefix or the quote. Handles implicit concatenation of adjacent
@@ -510,123 +509,102 @@ const PyParser = struct {
     }
 
     /// Scan one string literal, applying prefix semantics and escapes.
+    /// Raw and escape-free literals (the overwhelmingly common
+    /// `DOCUMENTATION = r'''...'''` shape) are copied in one piece instead
+    /// of being rebuilt character by character.
     fn scanStringRaw(p: *PyParser, kind: PrefixKind) error{ Unterminated, UnsupportedEscape, OutOfMemory }![]const u8 {
         const raw = kind == .raw or kind == .raw_bytes;
-        const quote = p.peek();
-        var triple = false;
-        if (p.peekAt(1) == quote and p.peekAt(2) == quote) triple = true;
-        p.adv();
-        if (triple) {
-            p.adv();
-            p.adv();
+        const info = try p.scanStringEnd();
+        const span = p.src[info.start..info.end];
+        if (raw or !info.saw_backslash) {
+            return p.a.dupe(u8, span) catch return error.OutOfMemory;
         }
-
         var out: std.ArrayList(u8) = .empty;
-        while (true) {
-            if (p.eof()) return error.Unterminated;
-            const c = p.peek();
-            if (c == quote) {
-                if (!triple) {
-                    p.adv();
-                    break;
-                }
-                if (p.peekAt(1) == quote and p.peekAt(2) == quote) {
-                    p.adv();
-                    p.adv();
-                    p.adv();
-                    break;
-                }
+        var i: usize = 0;
+        while (i < span.len) {
+            const c = span[i];
+            if (c != '\\') {
                 try out.append(p.a, c);
-                p.adv();
+                i += 1;
                 continue;
             }
-            if (!triple and (c == '\n' or c == '\r')) return error.Unterminated;
-            if (c == '\\') {
-                p.adv();
-                if (p.eof()) return error.Unterminated;
-                const e = p.peek();
-                if (raw) {
-                    try out.append(p.a, '\\');
-                    try out.append(p.a, e);
-                    p.adv();
-                    continue;
-                }
-                if (e == '\n' or e == '\r') {
-                    // line continuation: remove the break; the next line's
-                    // leading whitespace is kept.
-                    p.adv();
-                    continue;
-                }
-                try p.processEscape(&out);
+            i += 1;
+            if (i >= span.len) return error.Unterminated;
+            const e = span[i];
+            if (e == '\n' or e == '\r') {
+                // line continuation: remove the break; the next line's
+                // leading whitespace is kept.
+                i += 1;
                 continue;
             }
-            try out.append(p.a, c);
-            p.adv();
+            try decodeEscape(p.a, &out, span, &i);
         }
         return out.items;
     }
 
-    fn processEscape(p: *PyParser, out: *std.ArrayList(u8)) error{ UnsupportedEscape, OutOfMemory }!void {
-        const e = p.peek();
-        p.adv();
+    /// Decode one escape sequence starting at span[i] (the character after
+    /// the backslash); advances `i` past everything consumed.
+    fn decodeEscape(a: Allocator, out: *std.ArrayList(u8), span: []const u8, i: *usize) error{ UnsupportedEscape, OutOfMemory }!void {
+        const e = span[i.*];
+        i.* += 1;
         switch (e) {
-            'n' => try out.append(p.a, '\n'),
-            't' => try out.append(p.a, '\t'),
-            'r' => try out.append(p.a, '\r'),
-            'a' => try out.append(p.a, 7),
-            'b' => try out.append(p.a, 8),
-            'f' => try out.append(p.a, 12),
-            'v' => try out.append(p.a, 11),
-            '\\' => try out.append(p.a, '\\'),
-            '\'' => try out.append(p.a, '\''),
-            '"' => try out.append(p.a, '"'),
+            'n' => try out.append(a, '\n'),
+            't' => try out.append(a, '\t'),
+            'r' => try out.append(a, '\r'),
+            'a' => try out.append(a, 7),
+            'b' => try out.append(a, 8),
+            'f' => try out.append(a, 12),
+            'v' => try out.append(a, 11),
+            '\\' => try out.append(a, '\\'),
+            '\'' => try out.append(a, '\''),
+            '"' => try out.append(a, '"'),
             '\n', '\r' => {},
             '0'...'7' => {
                 // octal: up to 3 digits total
                 var v: u32 = e - '0';
                 var n: usize = 1;
-                while (n < 3 and !p.eof() and p.peek() >= '0' and p.peek() <= '7') {
-                    v = v * 8 + (p.peek() - '0');
-                    p.adv();
+                while (n < 3 and i.* < span.len and span[i.*] >= '0' and span[i.*] <= '7') {
+                    v = v * 8 + (span[i.*] - '0');
+                    i.* += 1;
                     n += 1;
                 }
-                try out.append(p.a, @intCast(v & 0xFF));
+                try out.append(a, @intCast(v & 0xFF));
             },
             'x' => {
                 var v: u32 = 0;
                 var n: usize = 0;
                 while (n < 2) : (n += 1) {
-                    if (p.eof()) return error.UnsupportedEscape;
-                    const d = std.fmt.charToDigit(p.peek(), 16) catch return error.UnsupportedEscape;
+                    if (i.* >= span.len) return error.UnsupportedEscape;
+                    const d = std.fmt.charToDigit(span[i.*], 16) catch return error.UnsupportedEscape;
                     v = v * 16 + d;
-                    p.adv();
+                    i.* += 1;
                 }
-                try out.append(p.a, @intCast(v));
+                try out.append(a, @intCast(v));
             },
-            'u' => try p.processUnicodeEscape(out, 4),
-            'U' => try p.processUnicodeEscape(out, 8),
+            'u' => try decodeUnicodeEscape(a, out, span, i, 4),
+            'U' => try decodeUnicodeEscape(a, out, span, i, 8),
             'N' => return error.UnsupportedEscape, // unicode names unsupported
             else => {
                 // Unknown escape: CPython keeps the backslash.
-                try out.append(p.a, '\\');
-                try out.append(p.a, e);
+                try out.append(a, '\\');
+                try out.append(a, e);
             },
         }
     }
 
-    fn processUnicodeEscape(p: *PyParser, out: *std.ArrayList(u8), n: usize) error{ UnsupportedEscape, OutOfMemory }!void {
+    fn decodeUnicodeEscape(a: Allocator, out: *std.ArrayList(u8), span: []const u8, i: *usize, n: usize) error{ UnsupportedEscape, OutOfMemory }!void {
         var v: u32 = 0;
-        var i: usize = 0;
-        while (i < n) : (i += 1) {
-            if (p.eof()) return error.UnsupportedEscape;
-            const d = std.fmt.charToDigit(p.peek(), 16) catch return error.UnsupportedEscape;
+        var k: usize = 0;
+        while (k < n) : (k += 1) {
+            if (i.* >= span.len) return error.UnsupportedEscape;
+            const d = std.fmt.charToDigit(span[i.*], 16) catch return error.UnsupportedEscape;
             v = v * 16 + d;
-            p.adv();
+            i.* += 1;
         }
         if (v > 0x10FFFF) return error.UnsupportedEscape;
         var buf: [4]u8 = undefined;
         const len = std.unicode.utf8Encode(@intCast(v), &buf) catch return error.UnsupportedEscape;
-        try out.appendSlice(p.a, buf[0..len]);
+        try out.appendSlice(a, buf[0..len]);
     }
 
     /// Parse a literal expression (the ast.literal_eval subset): string

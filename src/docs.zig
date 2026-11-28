@@ -43,6 +43,11 @@ pub const Options = struct {
 
 pub fn getPluginDocs(
     a: Allocator,
+    /// Transient allocator for file reads and other staging buffers that
+    /// never survive into the returned entry; reset by the caller per
+    /// plugin. Retained values (docstrings, parsed YAML) are copied into or
+    /// allocated from `a`.
+    scratch: Allocator,
     io: std.Io,
     registry: *Registry,
     ptype: PluginType,
@@ -72,7 +77,7 @@ pub fn getPluginDocs(
 
     // Read docstrings.
     var strings: pydoc.Docstrings = blk: {
-        const r = readDocstrings(a, io, docfile) catch {
+        const r = readDocstrings(a, scratch, io, docfile) catch {
             return errEntry(a, opts, "Missing documentation or could not parse documentation: Unable to read documentation file '{s}'", .{docfile});
         };
         switch (r) {
@@ -101,7 +106,7 @@ pub fn getPluginDocs(
         const base = lastSegment(resolved.fqcn);
         if (adjacentDocfiles(a, io, docfile, base)) |candidates| {
             for (candidates) |cand| {
-                const adj_r = readDocstrings(a, io, cand) catch continue;
+                const adj_r = readDocstrings(a, scratch, io, cand) catch continue;
                 const adj_strings = switch (adj_r) {
                     .strings => |s| s,
                     .tokenize_error => continue,
@@ -133,7 +138,7 @@ pub fn getPluginDocs(
 
     // Decorate with the plugin's collection, then merge fragments.
     decorateVersions(a, doc.?, resolved.collection, is_module, false) catch return error.OutOfMemory;
-    addFragments(a, io, registry, doc.?, docfile, is_module) catch |e| switch (e) {
+    addFragments(a, scratch, io, registry, doc.?, docfile, is_module) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return errEntry(a, opts, "Missing documentation or could not parse documentation: {s}", .{fragError(e)}),
     };
@@ -184,12 +189,15 @@ pub fn getPluginDocs(
 
     // JSON serialization check (mirrors the json_dump try in ansible-doc;
     // only performed in no-fail mode, otherwise the caller's write fails).
+    // The check only observes serializability, so it writes into a
+    // discarding writer instead of materializing megabytes of JSON that
+    // would be stranded in the arena.
     if (opts.no_fail_on_errors) {
-        var aw: std.Io.Writer.Allocating = .init(a);
-        value_mod.writeJson(&aw.writer, combined, 0) catch {
+        var discard_buf: [4096]u8 = undefined;
+        var dw: std.Io.Writer.Discarding = .init(&discard_buf);
+        value_mod.writeJson(&dw.writer, combined, 0) catch {
             return errEntry(a, opts, "Cannot serialize documentation as JSON: Object of type {s} is not JSON serializable", .{"timestamp"});
         };
-        aw.deinit();
     }
 
     return .{ .docs = combined };
@@ -240,11 +248,15 @@ const ReadResult = union(enum) {
 };
 
 /// read_docstring: python files via pydoc extraction, yml sidecars parsed as
-/// whole YAML documents with the four top-level keys.
-fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !ReadResult {
+/// whole YAML documents with the four top-level keys. File bytes are read
+/// into `scratch`; everything retained is copied into or allocated from
+/// `a` (pydoc extraction always copies; the yml path parses from a retained
+/// duplicate because YAML scalars point into the input text).
+fn readDocstrings(a: Allocator, scratch: Allocator, io: std.Io, path: []const u8) !ReadResult {
     const ext = std.fs.path.extension(path);
     if (std.mem.eql(u8, ext, ".yml") or std.mem.eql(u8, ext, ".yaml")) {
-        const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
+        const raw = fsio.readFile(scratch, io, path, 16 << 20) orelse return error.ReadFailed;
+        const text = try a.dupe(u8, raw);
         var result = pydoc.Docstrings{};
         if (yaml.parse(a, text) catch null) |v| {
             if (v.asMap()) |m| {
@@ -280,7 +292,7 @@ fn readDocstrings(a: Allocator, io: std.Io, path: []const u8) !ReadResult {
         }
         return .{ .strings = result };
     }
-    const text = fsio.readFile(a, io, path, 16 << 20) orelse return error.ReadFailed;
+    const text = fsio.readFile(scratch, io, path, 16 << 20) orelse return error.ReadFailed;
     if (pydoc.scanTokenizeError(a, text)) |tok_err| {
         return .{ .tokenize_error = tok_err };
     }
@@ -411,7 +423,7 @@ fn fragError(e: FragmentError) []const u8 {
     };
 }
 
-fn addFragments(a: Allocator, io: std.Io, registry: *Registry, doc: Value, filename: []const u8, is_module: bool) FragmentError!void {
+fn addFragments(a: Allocator, scratch: Allocator, io: std.Io, registry: *Registry, doc: Value, filename: []const u8, is_module: bool) FragmentError!void {
     const dm = doc.asMap() orelse return;
     const edf = dm.get("extends_documentation_fragment") orelse return;
     dm.remove("extends_documentation_fragment");
@@ -443,7 +455,7 @@ fn addFragments(a: Allocator, io: std.Io, registry: *Registry, doc: Value, filen
         // pick a specific attribute (uppercased).
         var fragment: ?Value = null;
         var have_attr = false;
-        if (fsio.readFile(a, io, frag_info.path, 8 << 20)) |source| {
+        if (fsio.readFile(scratch, io, frag_info.path, 8 << 20)) |source| {
             var attrs = pydoc.extractClassStringAttrs(a, source, "ModuleDocFragment") catch return error.OutOfMemory;
             if (attrs.get(frag_info.var_name)) |text| {
                 have_attr = true;

@@ -64,6 +64,16 @@ pub const Registry = struct {
     runtimes: std.StringHashMap(?Value),
     builtin_runtime: ?Value = null,
     builtin_runtime_loaded: bool = false,
+    /// Memoized has_action results (module fqcn -> bool), and memoized doc
+    /// fragment lookups (slug -> found path or null). Populated under the
+    /// registry mutex so worker threads never repeat the underlying
+    /// file-existence syscalls.
+    action_cache: std.StringHashMap(bool),
+    fragment_cache: std.StringHashMap(?FragmentFound),
+    /// Guards the lazily-populated caches above (and every allocation from
+    /// `a`) so plugin-doc extraction can run on worker threads. All heavy
+    /// per-plugin work (file reads, YAML parsing) happens outside the lock.
+    mutex: std.Io.Mutex = .init,
 
     const target_count = std.enums.values(PluginType).len;
 
@@ -74,11 +84,19 @@ pub const Registry = struct {
             .ansible_home = ansible_home,
             .collections = colls,
             .runtimes = std.StringHashMap(?Value).init(a),
+            .action_cache = std.StringHashMap(bool).init(a),
+            .fragment_cache = std.StringHashMap(?FragmentFound).init(a),
         };
     }
 
     /// All listed plugins for a type: name -> Listed.
     pub fn pluginsFor(self: *Registry, ptype: PluginType) !*std.StringHashMap(Listed) {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.pluginsForLocked(ptype);
+    }
+
+    fn pluginsForLocked(self: *Registry, ptype: PluginType) !*std.StringHashMap(Listed) {
         const idx = @intFromEnum(ptype);
         if (self.by_type[idx]) |*map| return map;
         var map = std.StringHashMap(Listed).init(self.a);
@@ -171,9 +189,11 @@ pub const Registry = struct {
     /// Resolve a plugin name through plugin_routing redirects, reporting
     /// tombstones with ansible-doc's deprecation message text.
     pub fn resolveResult(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!ResolveResult {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
         const msg = self.tombstoneMessage(ptype, name_arg) catch return error.OutOfMemory;
         if (msg) |m| return .{ .removed = m };
-        return .{ .resolved = try self.resolve(ptype, name_arg) };
+        return .{ .resolved = try self.resolveLocked(ptype, name_arg) };
     }
 
     /// Build display.get_deprecation_message text for a tombstoned plugin,
@@ -187,7 +207,7 @@ pub const Registry = struct {
         }
         const collection = collectionOf(key) orelse return null;
         const leaf = lastSegment(key);
-        const ts = try self.runtimeMetadata(collection);
+        const ts = try self.runtimeMetadataLocked(collection);
         const meta = ts orelse return null;
         const m = meta.asMap() orelse return null;
         const pr_v = m.get("plugin_routing") orelse return null;
@@ -247,6 +267,12 @@ pub const Registry = struct {
 
     /// Resolve a plugin name through plugin_routing redirects.
     pub fn resolve(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!Resolved {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.resolveLocked(ptype, name_arg);
+    }
+
+    fn resolveLocked(self: *Registry, ptype: PluginType, name_arg: []const u8) ResolveError!Resolved {
         var name = name_arg;
         // ansible.legacy.X behaves like the builtin name X (legacy search
         // paths are handled at listing time).
@@ -270,7 +296,7 @@ pub const Registry = struct {
 
             const collection = collectionOf(key) orelse return error.NotFound;
             const leaf = lastSegment(key);
-            const ts = try self.runtimeMetadata(collection);
+            const ts = try self.runtimeMetadataLocked(collection);
 
             // plugin_routing uses the loader type name (modules, not module).
             if (ts) |meta| {
@@ -301,7 +327,7 @@ pub const Registry = struct {
             }
 
             // No redirect: resolve the file from the listing.
-            const map = self.pluginsFor(ptype) catch return error.OutOfMemory;
+            const map = self.pluginsForLocked(ptype) catch return error.OutOfMemory;
             if (map.get(key)) |listed| {
                 return .{ .fqcn = key, .collection = listed.collection, .path = listed.path };
             }
@@ -311,6 +337,12 @@ pub const Registry = struct {
 
     /// Parsed meta/runtime.yml for a collection (null when absent).
     pub fn runtimeMetadata(self: *Registry, fqcn: []const u8) ResolveError!?Value {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.runtimeMetadataLocked(fqcn);
+    }
+
+    fn runtimeMetadataLocked(self: *Registry, fqcn: []const u8) ResolveError!?Value {
         if (std.mem.eql(u8, fqcn, "ansible.builtin")) {
             if (!self.builtin_runtime_loaded) {
                 self.builtin_runtime_loaded = true;
@@ -339,6 +371,19 @@ pub const Registry = struct {
     /// Find a doc fragment plugin file by name. Handles the `name.VAR`
     /// suffix (non-DOCUMENTATION attribute of the fragment module).
     pub fn findFragment(self: *Registry, name: []const u8) ?FragmentFound {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.findFragmentLocked(name);
+    }
+
+    pub fn findFragmentLocked(self: *Registry, name: []const u8) ?FragmentFound {
+        if (self.fragment_cache.get(name)) |cached| return cached;
+        const found = self.findFragmentUncached(name);
+        self.fragment_cache.put(name, found) catch return found;
+        return found;
+    }
+
+    fn findFragmentUncached(self: *Registry, name: []const u8) ?FragmentFound {
         if (self.findFragmentFile(name)) |found| return found;
         if (std.mem.lastIndexOfScalar(u8, name, '.')) |dot| {
             const base = name[0..dot];
@@ -381,13 +426,26 @@ pub const Registry = struct {
 
     /// Does an action plugin exist for a module name (doc.has_action)?
     pub fn hasAction(self: *Registry, module_fqcn: []const u8) bool {
-        const r = self.resolve(.module, module_fqcn) catch return false;
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.hasActionLocked(module_fqcn);
+    }
+
+    fn hasActionLocked(self: *Registry, module_fqcn: []const u8) bool {
+        if (self.action_cache.get(module_fqcn)) |cached| return cached;
+        const found = self.hasActionUncached(module_fqcn);
+        self.action_cache.put(module_fqcn, found) catch {};
+        return found;
+    }
+
+    fn hasActionUncached(self: *Registry, module_fqcn: []const u8) bool {
+        const r = self.resolveLocked(.module, module_fqcn) catch return false;
         if (std.mem.eql(u8, r.collection, "ansible.builtin")) {
             const leaf = lastSegment(r.fqcn);
             const p = std.fmt.allocPrint(self.a, "{s}/plugins/action/{s}.py", .{ self.ansible_home, leaf }) catch return false;
             if (fsio.fileExists(self.io, p)) return true;
             // action plugin routing for builtin modules
-            if (self.runtimeMetadata("ansible.builtin") catch null) |meta| {
+            if (self.runtimeMetadataLocked("ansible.builtin") catch null) |meta| {
                 if (meta.asMap()) |m| {
                     if (m.get("plugin_routing")) |pr_v| {
                         if (pr_v.asMap()) |pr| {

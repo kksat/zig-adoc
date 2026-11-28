@@ -39,7 +39,8 @@ pub fn parse(a: Allocator, text: []const u8) Error!?Value {
 }
 
 /// Last parse failure details (only valid right after `error.ParseError`).
-pub var failure: Failure = .{ .msg = "", .line = 0, .col = 0 };
+/// Threadlocal: parses run concurrently on worker threads.
+pub threadlocal var failure: Failure = .{ .msg = "", .line = 0, .col = 0 };
 
 const Parser = struct {
     a: Allocator,

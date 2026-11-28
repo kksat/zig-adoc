@@ -14,9 +14,10 @@ With zig-adoc, all three become **in-process lookups over one dump**:
 ansible-core 2.18.20 for community.general 11.4.0 + ansible.builtin), so the
 catalog is the set of `all.module` keys with each `doc.short_description`,
 and per-module fetch is a map lookup. In-process cost for the community.
-general + builtin corpus is ~1.5 s single-threaded and one arena; the
-subprocess costs a python interpreter boot plus minutes of plugin loading
-on top.
+general + builtin corpus is ~0.16 s ReleaseFast (multi-threaded across
+cores; `Env.parallel = false` restores single-threaded extraction) with
+per-worker arenas; the subprocess costs a python interpreter boot plus
+minutes of plugin loading on top.
 
 ## Package interface
 
