@@ -39,7 +39,8 @@ pub fn build(b: *std.Build) void {
     // Parity gate: byte-compare --metadata-dump against pinned ansible-doc
     // (community.general + the generated test collection). Requires network
     // on the first run to build .compare-env/.
-    const compare_cmd = b.addSystemCommand(&.{ b.pathFromRoot("tools/compare-all.sh") });
+    const compare_cmd = b.addSystemCommand(&.{ "bash", "tools/compare-all.sh" });
+    compare_cmd.setCwd(b.path("."));
     const compare_step = b.step("compare", "Compare against pinned ansible-doc");
     compare_step.dependOn(&compare_cmd.step);
     compare_cmd.step.dependOn(b.getInstallStep());
