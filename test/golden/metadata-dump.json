@@ -1,0 +1,2685 @@
+{
+    "all": {
+        "become": {
+            "adoc_test.testcoll.envini": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Exercises the option-specifier decoration path."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/become/envini.py",
+                    "name": "envini",
+                    "options": {
+                        "become_exe": {
+                            "description": "Executable path.",
+                            "env": [
+                                {
+                                    "name": "ANSIBLE_BECOME_EXE",
+                                    "version_added": "1.9.0",
+                                    "version_added_collection": "adoc_test.testcoll"
+                                }
+                            ],
+                            "ini": [
+                                {
+                                    "key": "become_exe",
+                                    "section": "privilege_escalation"
+                                }
+                            ],
+                            "type": "string",
+                            "vars": [
+                                {
+                                    "name": "ansible_become_exe"
+                                }
+                            ]
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.envini",
+                    "short_description": "Become plugin with env/ini specifiers",
+                    "version_added": "1.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            }
+        },
+        "cache": {},
+        "callback": {
+            "adoc_test.testcoll.envini_cb": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Has a deprecated option."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/callback/envini_cb.py",
+                    "name": "envini_cb",
+                    "options": {
+                        "format": {
+                            "default": "json",
+                            "deprecated": {
+                                "alternative": "result_format",
+                                "collection_name": "adoc_test.testcoll",
+                                "version": "3.0.0",
+                                "why": "Renamed."
+                            },
+                            "description": "Format.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.envini_cb",
+                    "short_description": "Callback with deprecated option",
+                    "type": "stdout",
+                    "version_added": "1.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            }
+        },
+        "cliconf": {},
+        "connection": {},
+        "filter": {
+            "adoc_test.testcoll.first_filter": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/filter/multifilter.py",
+                    "name": "first_filter",
+                    "plugin_name": "adoc_test.testcoll.first_filter",
+                    "short_description": "replaced by the last assignment"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.second_filter": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/filter/multifilter.py",
+                    "name": "first_filter",
+                    "plugin_name": "adoc_test.testcoll.second_filter",
+                    "short_description": "replaced by the last assignment"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.abs": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the absolute value of the argument.",
+                        "This is the Jinja builtin filter plugin 'abs'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.abs)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.abs",
+                    "short_description": "Return the absolute value of the argument."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.attr": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Get an attribute of an object.",
+                        "This is the Jinja builtin filter plugin 'attr'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.attr)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.attr",
+                    "short_description": "Get an attribute of an object."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.batch": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "A filter that batches items.",
+                        "This is the Jinja builtin filter plugin 'batch'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.batch)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.batch",
+                    "short_description": "A filter that batches items."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.capitalize": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Capitalize a value.",
+                        "This is the Jinja builtin filter plugin 'capitalize'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.capitalize)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.capitalize",
+                    "short_description": "Capitalize a value."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.center": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Centers the value in a field of a given width.",
+                        "This is the Jinja builtin filter plugin 'center'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.center)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.center",
+                    "short_description": "Centers the value in a field of a given width."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.count": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the number of items in a container.",
+                        "This is the Jinja builtin filter plugin 'count'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.count)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.count",
+                    "short_description": "Return the number of items in a container."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.d": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "If the value is undefined it will return the passed default value, otherwise the value of the variable.",
+                        "This is the Jinja builtin filter plugin 'd'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.d)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.d",
+                    "short_description": "If the value is undefined it will return the passed default value, otherwise the value of the variable."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.default": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "If the value is undefined it will return the passed default value, otherwise the value of the variable.",
+                        "This is the Jinja builtin filter plugin 'default'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.default)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.default",
+                    "short_description": "If the value is undefined it will return the passed default value, otherwise the value of the variable."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.dictsort": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Sort a dict and yield.",
+                        "This is the Jinja builtin filter plugin 'dictsort'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.dictsort)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.dictsort",
+                    "short_description": "Sort a dict and yield."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.e": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Replace the characters ``&``, ``<``, ``>``, ``'``, and ``\"`` in the string with HTML-safe sequences.",
+                        "This is the Jinja builtin filter plugin 'e'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.e)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.e",
+                    "short_description": "Replace the characters ``&``, ``<``, ``>``, ``'``, and ``\"`` in the string with HTML-safe sequences."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.escape": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Replace the characters ``&``, ``<``, ``>``, ``'``, and ``\"`` in the string with HTML-safe sequences.",
+                        "This is the Jinja builtin filter plugin 'escape'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.escape)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.escape",
+                    "short_description": "Replace the characters ``&``, ``<``, ``>``, ``'``, and ``\"`` in the string with HTML-safe sequences."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.filesizeformat": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Format the value like a 'human-readable' file size.",
+                        "This is the Jinja builtin filter plugin 'filesizeformat'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.filesizeformat)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.filesizeformat",
+                    "short_description": "Format the value like a 'human-readable' file size."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.first": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the first item of a sequence.",
+                        "This is the Jinja builtin filter plugin 'first'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.first)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.first",
+                    "short_description": "Return the first item of a sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.float": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert the value into a floating point number.",
+                        "This is the Jinja builtin filter plugin 'float'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.float)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.float",
+                    "short_description": "Convert the value into a floating point number."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.forceescape": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Enforce HTML escaping.",
+                        "This is the Jinja builtin filter plugin 'forceescape'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.forceescape)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.forceescape",
+                    "short_description": "Enforce HTML escaping."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.format": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Apply the given values to a `printf-style`_ format string, like ``string % values``.",
+                        "This is the Jinja builtin filter plugin 'format'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.format)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.format",
+                    "short_description": "Apply the given values to a `printf-style`_ format string, like ``string % values``."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.groupby": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Group a sequence of objects by an attribute using Python's :func:`itertools.",
+                        "This is the Jinja builtin filter plugin 'groupby'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.groupby)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.groupby",
+                    "short_description": "Group a sequence of objects by an attribute using Python's :func:`itertools."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.indent": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a copy of the string with each line indented by 4 spaces.",
+                        "This is the Jinja builtin filter plugin 'indent'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.indent)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.indent",
+                    "short_description": "Return a copy of the string with each line indented by 4 spaces."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.int": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert the value into an integer.",
+                        "This is the Jinja builtin filter plugin 'int'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.int)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.int",
+                    "short_description": "Convert the value into an integer."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.items": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return an iterator over the ``(key, value)`` items of a mapping.",
+                        "This is the Jinja builtin filter plugin 'items'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.items)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.items",
+                    "short_description": "Return an iterator over the ``(key, value)`` items of a mapping."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.join": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a string which is the concatenation of the strings in the sequence.",
+                        "This is the Jinja builtin filter plugin 'join'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.join)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.join",
+                    "short_description": "Return a string which is the concatenation of the strings in the sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.last": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the last item of a sequence.",
+                        "This is the Jinja builtin filter plugin 'last'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.last)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.last",
+                    "short_description": "Return the last item of a sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.length": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the number of items in a container.",
+                        "This is the Jinja builtin filter plugin 'length'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.length)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.length",
+                    "short_description": "Return the number of items in a container."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.list": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert the value into a list.",
+                        "This is the Jinja builtin filter plugin 'list'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.list)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.list",
+                    "short_description": "Convert the value into a list."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.lower": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert a value to lowercase.",
+                        "This is the Jinja builtin filter plugin 'lower'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.lower)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.lower",
+                    "short_description": "Convert a value to lowercase."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.map": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Applies a filter on a sequence of objects or looks up an attribute.",
+                        "This is the Jinja builtin filter plugin 'map'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.map)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.map",
+                    "short_description": "Applies a filter on a sequence of objects or looks up an attribute."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.max": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the largest item from the sequence.",
+                        "This is the Jinja builtin filter plugin 'max'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.max)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.max",
+                    "short_description": "Return the largest item from the sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.min": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return the smallest item from the sequence.",
+                        "This is the Jinja builtin filter plugin 'min'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.min)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.min",
+                    "short_description": "Return the smallest item from the sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.pprint": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Pretty print a variable.",
+                        "This is the Jinja builtin filter plugin 'pprint'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.pprint)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.pprint",
+                    "short_description": "Pretty print a variable."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.random": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a random item from the sequence.",
+                        "This is the Jinja builtin filter plugin 'random'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.random)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.random",
+                    "short_description": "Return a random item from the sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.reject": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Filters a sequence of objects by applying a test to each object, and rejecting the objects with the test succeeding.",
+                        "This is the Jinja builtin filter plugin 'reject'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.reject)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.reject",
+                    "short_description": "Filters a sequence of objects by applying a test to each object, and rejecting the objects with the test succeeding."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.rejectattr": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Filters a sequence of objects by applying a test to the specified attribute of each object, and rejecting the objects with the test succeeding.",
+                        "This is the Jinja builtin filter plugin 'rejectattr'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.rejectattr)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.rejectattr",
+                    "short_description": "Filters a sequence of objects by applying a test to the specified attribute of each object, and rejecting the objects with the test succeeding."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.replace": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a copy of the value with all occurrences of a substring replaced with a new one.",
+                        "This is the Jinja builtin filter plugin 'replace'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.replace)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.replace",
+                    "short_description": "Return a copy of the value with all occurrences of a substring replaced with a new one."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.reverse": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Reverse the object or return an iterator that iterates over it the other way round.",
+                        "This is the Jinja builtin filter plugin 'reverse'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.reverse)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.reverse",
+                    "short_description": "Reverse the object or return an iterator that iterates over it the other way round."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.round": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Round the number to a given precision.",
+                        "This is the Jinja builtin filter plugin 'round'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.round)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.round",
+                    "short_description": "Round the number to a given precision."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.safe": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Mark the value as safe which means that in an environment with automatic escaping enabled this variable will not be escaped.",
+                        "This is the Jinja builtin filter plugin 'safe'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.safe)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.safe",
+                    "short_description": "Mark the value as safe which means that in an environment with automatic escaping enabled this variable will not be escaped."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.select": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Filters a sequence of objects by applying a test to each object, and only selecting the objects with the test succeeding.",
+                        "This is the Jinja builtin filter plugin 'select'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.select)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.select",
+                    "short_description": "Filters a sequence of objects by applying a test to each object, and only selecting the objects with the test succeeding."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.selectattr": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Filters a sequence of objects by applying a test to the specified attribute of each object, and only selecting the objects with the test succeeding.",
+                        "This is the Jinja builtin filter plugin 'selectattr'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.selectattr)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.selectattr",
+                    "short_description": "Filters a sequence of objects by applying a test to the specified attribute of each object, and only selecting the objects with the test succeeding."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.slice": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Slice an iterator and return a list of lists containing those items.",
+                        "This is the Jinja builtin filter plugin 'slice'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.slice)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.slice",
+                    "short_description": "Slice an iterator and return a list of lists containing those items."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.sort": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Sort an iterable using Python's :func:`sorted`.",
+                        "This is the Jinja builtin filter plugin 'sort'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.sort)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.sort",
+                    "short_description": "Sort an iterable using Python's :func:`sorted`."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.string": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert an object to a string if it isn't already.",
+                        "This is the Jinja builtin filter plugin 'string'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.string)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.string",
+                    "short_description": "Convert an object to a string if it isn't already."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.striptags": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Strip SGML/XML tags and replace adjacent whitespace by one space.",
+                        "This is the Jinja builtin filter plugin 'striptags'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.striptags)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.striptags",
+                    "short_description": "Strip SGML/XML tags and replace adjacent whitespace by one space."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.sum": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Returns the sum of a sequence of numbers plus the value of parameter 'start'.",
+                        "This is the Jinja builtin filter plugin 'sum'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.sum)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.sum",
+                    "short_description": "Returns the sum of a sequence of numbers plus the value of parameter 'start'."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.title": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a titlecased version of the value.",
+                        "This is the Jinja builtin filter plugin 'title'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.title)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.title",
+                    "short_description": "Return a titlecased version of the value."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.tojson": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Serialize an object to a string of JSON, and mark it safe to render in HTML.",
+                        "This is the Jinja builtin filter plugin 'tojson'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.tojson)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.tojson",
+                    "short_description": "Serialize an object to a string of JSON, and mark it safe to render in HTML."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.trim": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Strip leading and trailing characters, by default whitespace.",
+                        "This is the Jinja builtin filter plugin 'trim'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.trim)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.trim",
+                    "short_description": "Strip leading and trailing characters, by default whitespace."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.truncate": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return a truncated copy of the string.",
+                        "This is the Jinja builtin filter plugin 'truncate'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.truncate)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.truncate",
+                    "short_description": "Return a truncated copy of the string."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.unique": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Returns a list of unique items from the given iterable.",
+                        "This is the Jinja builtin filter plugin 'unique'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.unique)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.unique",
+                    "short_description": "Returns a list of unique items from the given iterable."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.upper": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert a value to uppercase.",
+                        "This is the Jinja builtin filter plugin 'upper'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.upper)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.upper",
+                    "short_description": "Convert a value to uppercase."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.urlencode": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Quote data for use in a URL path or query using UTF-8.",
+                        "This is the Jinja builtin filter plugin 'urlencode'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.urlencode)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.urlencode",
+                    "short_description": "Quote data for use in a URL path or query using UTF-8."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.urlize": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Convert URLs in text into clickable links.",
+                        "This is the Jinja builtin filter plugin 'urlize'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.urlize)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.urlize",
+                    "short_description": "Convert URLs in text into clickable links."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.wordcount": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Count the words in that string.",
+                        "This is the Jinja builtin filter plugin 'wordcount'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.wordcount)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.wordcount",
+                    "short_description": "Count the words in that string."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.wordwrap": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Wrap a string to the given width.",
+                        "This is the Jinja builtin filter plugin 'wordwrap'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.wordwrap)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.wordwrap",
+                    "short_description": "Wrap a string to the given width."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.xmlattr": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Create an SGML/XML attribute string based on the items in a dict.",
+                        "This is the Jinja builtin filter plugin 'xmlattr'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.xmlattr)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.xmlattr",
+                    "short_description": "Create an SGML/XML attribute string based on the items in a dict."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            }
+        },
+        "httpapi": {},
+        "inventory": {},
+        "keyword": {
+            "action": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "The 'action' to execute for a task, it normally translates into a C(module) or action plugin.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "always": {
+                "applies_to": [
+                    "Block"
+                ],
+                "description": "List of tasks, in a block, that execute no matter if there is an error in the block or not.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "any_errors_fatal": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Force any un-handled task errors on any host to propagate to all hosts and end the play.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "args": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "A secondary way to add arguments into a task. Takes a dictionary in which keys map to options and values.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "dict"
+            },
+            "async": {
+                "alias": "async",
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Run a task asynchronously if the C(action) supports this; the value is the maximum runtime in seconds.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "become": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that controls if privilege escalation is used or not on :term:`Task` execution. Implemented by the become plugin. See :ref:`become_plugins`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "become_exe": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Path to the executable used to elevate privileges. Implemented by the become plugin. See :ref:`become_plugins`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "become_flags": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "A string of flag(s) to pass to the privilege escalation program when :term:`become` is True.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "become_method": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Which method of privilege escalation to use (such as sudo or su).",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "become_user": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "User that you 'become' after using privilege escalation. The remote/login user must have permissions to become this user.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "block": {
+                "applies_to": [
+                    "Block"
+                ],
+                "description": "List of tasks in a block.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "changed_when": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Conditional expression that overrides the task's normal 'changed' status.",
+                "priority": 0,
+                "template": "implicit",
+                "type": "list"
+            },
+            "check_mode": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "A boolean that controls if a task is run normally or avoids changes to the target and tries to report what it would have done (check mode/dry run). See :ref:`check_mode_dry`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "collections": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "List of collection namespaces to search for modules, plugins, and roles. See :ref:`collections_using_playbook`\n\n.. note::\n\n    Tasks within a role do not inherit the value of ``collections`` from the play. To have a role search a list of collections, use the ``collections`` keyword in ``meta/main.yml`` within a role.\n",
+                "priority": 100,
+                "template": "static",
+                "type": "list"
+            },
+            "connection": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Allows you to change the connection plugin used for tasks to execute on the target. See :ref:`using_connection`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "debugger": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Enable debugging tasks based on the state of the task result. See :ref:`playbook_debugger`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "delay": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Number of seconds to delay between retries. This setting is only used in combination with :term:`until`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "float"
+            },
+            "delegate_facts": {
+                "applies_to": [
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that allows you to apply facts to a delegated host instead of inventory_hostname.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "delegate_to": {
+                "applies_to": [
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Host to execute task instead of the target (inventory_hostname). Connection vars from the delegated host will also be used for the task.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "diff": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Toggle to make tasks return 'diff' information or not.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "environment": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "A dictionary that gets converted into environment vars to be provided for the task upon execution. This can ONLY be used with modules. This is not supported for any other type of plugins nor Ansible itself nor its configuration, it just sets the variables for the code responsible for executing the task. This is not a recommended way to pass in confidential data.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "fact_path": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Set the fact path option for the fact gathering plugin controlled by :term:`gather_facts`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "failed_when": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Conditional expression that overrides the task's normal 'failed' status.",
+                "priority": 0,
+                "template": "implicit",
+                "type": "list"
+            },
+            "force_handlers": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Will force notified handler execution for hosts even if they failed during the play. Will not trigger if the play itself fails.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "gather_facts": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "A boolean that controls if the play will automatically run the 'setup' task to gather facts for the hosts.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "gather_subset": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Allows you to pass subset options to the fact gathering plugin controlled by :term:`gather_facts`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "gather_timeout": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Allows you to set the timeout for the fact gathering plugin controlled by :term:`gather_facts`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "handlers": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "A section with tasks that are treated as handlers, these won't get executed normally, only when notified after each section of tasks is complete. A handler's `listen` field is not templatable.",
+                "priority": -1,
+                "template": "explicit",
+                "type": "list"
+            },
+            "hosts": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "A list of groups, hosts or host pattern that translates into a list of hosts that are the play's target.",
+                "priority": -2,
+                "template": "explicit",
+                "type": "list"
+            },
+            "ignore_errors": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that allows you to ignore task failures and continue with play. It does not affect connection errors.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "ignore_unreachable": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that allows you to ignore task failures due to an unreachable host and continue with the play. This does not affect other task errors (see :term:`ignore_errors`) but is useful for groups of volatile/ephemeral hosts.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "loop": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Takes a list for the task to iterate over, saving each list element into the ``item`` variable (configurable via loop_control)",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "loop_control": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Several keys here allow you to modify/set loop behavior in a task. See :ref:`loop_control`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "class"
+            },
+            "max_fail_percentage": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "can be used to abort the run after a given percentage of hosts in the current batch has failed. This only works on linear or linear-derived strategies.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "percent"
+            },
+            "module_defaults": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Specifies default parameter values for modules.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "name": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Identifier. Can be used for documentation, or in tasks/handlers.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "no_log": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that controls information disclosure.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "notify": {
+                "applies_to": [
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "List of handlers to notify when the task returns a 'changed=True' status.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "order": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Controls the sorting of hosts as they are used for executing the play. Possible values are inventory (default), sorted, reverse_sorted, reverse_inventory and shuffle.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "poll": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Sets the polling interval in seconds for async tasks (default 10s).",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "port": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Used to override the default port used in a connection.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "post_tasks": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "A list of tasks to execute after the :term:`tasks` section.",
+                "priority": -1,
+                "template": "explicit",
+                "type": "list"
+            },
+            "pre_tasks": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "A list of tasks to execute before :term:`roles`.",
+                "priority": -1,
+                "template": "explicit",
+                "type": "list"
+            },
+            "register": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Name of variable that will contain task status and module return data.",
+                "priority": 0,
+                "template": "static"
+            },
+            "remote_user": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "User used to log into the target via the connection plugin.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "rescue": {
+                "applies_to": [
+                    "Block"
+                ],
+                "description": "List of tasks in a :term:`block` that run if there is a task error in the main :term:`block` list.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "retries": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Number of retries before giving up in a :term:`until` loop. This setting is only used in combination with :term:`until`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "roles": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "List of roles to be imported into the play",
+                "priority": 90,
+                "template": "explicit",
+                "type": "list"
+            },
+            "run_once": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Boolean that will bypass the host loop, forcing the task to attempt to execute on the first host available and afterward apply any results and facts to all active hosts in the same batch.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "bool"
+            },
+            "serial": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Explicitly define how Ansible batches the execution of the current play on the play's target. See :ref:`rolling_update_batch_size`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "strategy": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Allows you to choose the strategy plugin to use for the play. See :ref:`strategy_plugins`.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "string"
+            },
+            "tags": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Tags applied to the task or included tasks, this allows selecting subsets of tasks from the command line.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "tasks": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "Main list of tasks to execute in the play, they run after :term:`roles` and before :term:`post_tasks`.",
+                "priority": -1,
+                "template": "explicit",
+                "type": "list"
+            },
+            "throttle": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Limit the number of concurrent task runs on task, block and playbook level. This is independent of the forks and serial settings, but cannot be set higher than those limits. For example, if forks is set to 10 and the throttle is set to 15, at most 10 hosts will be operated on in parallel.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "timeout": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Time limit for the task action to execute in, if exceeded, Ansible will interrupt the process. Timeout does not include templating or looping.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "int"
+            },
+            "until": {
+                "applies_to": [
+                    "Task",
+                    "Handler"
+                ],
+                "description": "This keyword implies a ':term:`retries` loop' that will go on until the condition supplied here is met or we hit the :term:`retries` limit.",
+                "priority": 0,
+                "template": "implicit",
+                "type": "list"
+            },
+            "vars": {
+                "applies_to": [
+                    "Play",
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Dictionary/map of variables",
+                "priority": 100,
+                "template": "static",
+                "type": "dict"
+            },
+            "vars_files": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "List of files that contain vars to include in the play.",
+                "priority": 99,
+                "template": "explicit",
+                "type": "list"
+            },
+            "vars_prompt": {
+                "applies_to": [
+                    "Play"
+                ],
+                "description": "list of variables to prompt for.",
+                "priority": 0,
+                "template": "explicit",
+                "type": "list"
+            },
+            "when": {
+                "applies_to": [
+                    "Role",
+                    "Block",
+                    "Task",
+                    "Handler"
+                ],
+                "description": "Conditional expression, determines if an iteration of a task is run or not.",
+                "priority": 0,
+                "template": "implicit",
+                "type": "list"
+            }
+        },
+        "lookup": {
+            "adoc_test.testcoll.multi": {
+                "doc": {
+                    "author": [
+                        "someone"
+                    ],
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Looks things up."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/lookup/multi.py",
+                    "name": "multi",
+                    "options": {
+                        "_terms": {
+                            "description": "Terms.",
+                            "elements": "string",
+                            "required": true,
+                            "type": "list"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.multi",
+                    "short_description": "A lookup plugin",
+                    "version_added": "1.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": "\n- name: Lookup\n  debug:\n    msg: \"{{ lookup('adoc_test.testcoll.multi', 'a') }}\"\n",
+                "metadata": null,
+                "return": {
+                    "_raw": {
+                        "description": "Raw results.",
+                        "elements": "string",
+                        "type": "list"
+                    }
+                }
+            }
+        },
+        "module": {
+            "adoc_test.testcoll.badyaml": {
+                "error": "Missing documentation (or could not parse documentation): module plugin 'adoc_test.testcoll.badyaml' did not contain a DOCUMENTATION attribute in '<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/badyaml.py': Unable to parse documentation in python file '<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/badyaml.py': unterminated triple-quoted string literal (detected at line 9) (<unknown>, line 3)."
+            },
+            "adoc_test.testcoll.dictdoc": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Uses the ast.literal_eval path."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/dictdoc.py",
+                    "has_action": false,
+                    "module": "dictdoc",
+                    "options": {
+                        "key": {
+                            "description": "A key.",
+                            "required": true,
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.dictdoc",
+                    "short_description": "Documented via a dict literal"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.fraguser": {
+                "doc": {
+                    "attributes": {
+                        "check_mode": {
+                            "description": "Can run in check_mode and return changed status prediction.",
+                            "support": "full"
+                        }
+                    },
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Pulls in the base fragment and the EXTRA_VAR fragment var."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/fraguser.py",
+                    "has_action": false,
+                    "module": "fraguser",
+                    "notes": [
+                        "A note from the fragment."
+                    ],
+                    "options": {
+                        "extra_opt": {
+                            "description": "An option added by the fragment var.",
+                            "type": "str"
+                        },
+                        "own": {
+                            "description": "Own option.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.fraguser",
+                    "short_description": "Uses fragment variables"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.nodocs": {
+                "error": "Missing documentation (or could not parse documentation): No documentation available for module plugin 'adoc_test.testcoll.nodocs' in '<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/nodocs.py'.."
+            },
+            "adoc_test.testcoll.oldmeta": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Has an ANSIBLE_METADATA dict."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/oldmeta.py",
+                    "has_action": false,
+                    "module": "oldmeta",
+                    "options": {
+                        "a": {
+                            "description": "A.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.oldmeta",
+                    "short_description": "Old-style metadata"
+                },
+                "examples": null,
+                "metadata": {
+                    "status": [
+                        "preview"
+                    ],
+                    "version": "1.0"
+                },
+                "return": {
+                    "out": {
+                        "description": "Out.",
+                        "type": "str"
+                    }
+                }
+            },
+            "adoc_test.testcoll.ps1_module": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Documented in a sidecar YAML file."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/ps1_module.yml",
+                    "has_action": false,
+                    "module": "ps1_module",
+                    "options": {
+                        "x": {
+                            "description": "X.",
+                            "required": true,
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.ps1_module",
+                    "short_description": "Powershell module with a sidecar"
+                },
+                "examples": "- name: Use ps1_module\n  adoc_test.testcoll.ps1_module:\n    x: hello\n",
+                "metadata": null,
+                "return": {
+                    "result": {
+                        "description": "Result.",
+                        "type": "str"
+                    }
+                }
+            },
+            "adoc_test.testcoll.redirect_chain_a": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Chain target."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/redirect_chain_b.py",
+                    "has_action": false,
+                    "module": "redirect_chain_b",
+                    "plugin_name": "adoc_test.testcoll.redirect_chain_b",
+                    "short_description": "End of the redirect chain"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.redirect_chain_b": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Chain target."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/redirect_chain_b.py",
+                    "has_action": false,
+                    "module": "redirect_chain_b",
+                    "plugin_name": "adoc_test.testcoll.redirect_chain_b",
+                    "short_description": "End of the redirect chain"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.redirect_src": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "This is the target of the redirect_src redirect."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/redirect_target.py",
+                    "has_action": false,
+                    "module": "redirect_target",
+                    "options": {
+                        "t": {
+                            "description": "T.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.redirect_target",
+                    "short_description": "Redirect target",
+                    "version_added": "2.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.redirect_target": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "This is the target of the redirect_src redirect."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/redirect_target.py",
+                    "has_action": false,
+                    "module": "redirect_target",
+                    "options": {
+                        "t": {
+                            "description": "T.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.redirect_target",
+                    "short_description": "Redirect target",
+                    "version_added": "2.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.removed_module": {
+                "error": "Missing documentation (or could not parse documentation): The 'adoc_test.testcoll.removed_module' module has been removed. removed in 2.0.0, use simple instead. This feature was removed from collection 'adoc_test.testcoll'.."
+            },
+            "adoc_test.testcoll.simple": {
+                "doc": {
+                    "attributes": {
+                        "check_mode": {
+                            "support": "full"
+                        },
+                        "platform": {
+                            "platforms": [
+                                "all"
+                            ]
+                        }
+                    },
+                    "author": [
+                        "Someone (@someone)"
+                    ],
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "Longer description with C(markup) and O(option) refs.",
+                        "Second paragraph."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/simple.py",
+                    "has_action": false,
+                    "module": "simple",
+                    "notes": [
+                        "Another note."
+                    ],
+                    "options": {
+                        "count": {
+                            "description": "A count.",
+                            "type": "int",
+                            "version_added": "1.1.0",
+                            "version_added_collection": "adoc_test.testcoll"
+                        },
+                        "deprecated_opt": {
+                            "deprecated": {
+                                "alternative": "Use O(count) instead.",
+                                "removed_in": "3.0.0",
+                                "why": "No longer needed."
+                            },
+                            "description": "A deprecated option.",
+                            "type": "str"
+                        },
+                        "mode": {
+                            "description": [
+                                "Nested suboptions."
+                            ],
+                            "suboptions": {
+                                "deep": {
+                                    "suboptions": {
+                                        "flag": {
+                                            "description": "Deeply nested flag.",
+                                            "type": "bool"
+                                        }
+                                    },
+                                    "type": "dict"
+                                },
+                                "level": {
+                                    "choices": [
+                                        1,
+                                        2,
+                                        3
+                                    ],
+                                    "description": "Level.",
+                                    "type": "int"
+                                }
+                            },
+                            "type": "dict"
+                        },
+                        "name": {
+                            "aliases": [
+                                "label"
+                            ],
+                            "description": [
+                                "Name of the thing.",
+                                "B(Required) together with O(path)."
+                            ],
+                            "type": "str"
+                        },
+                        "path": {
+                            "default": "/tmp",
+                            "description": "A path.",
+                            "required": true,
+                            "type": "path"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.simple",
+                    "requirements": [
+                        "nothing"
+                    ],
+                    "seealso": [
+                        {
+                            "module": "adoc_test.testcoll.with_action"
+                        },
+                        {
+                            "description": "The docs.",
+                            "link": "https://docs.ansible.com",
+                            "name": "Ansible docs"
+                        }
+                    ],
+                    "short_description": "A simple test module",
+                    "version_added": "1.0.0",
+                    "version_added_collection": "adoc_test.testcoll"
+                },
+                "examples": "\n- name: Use simple\n  adoc_test.testcoll.simple:\n    name: thing\n    path: /etc/thing\n",
+                "metadata": {
+                    "status": [
+                        "stableinterface"
+                    ],
+                    "supported_by": "core"
+                },
+                "return": {
+                    "nested": {
+                        "contains": {
+                            "inner": {
+                                "description": "Inner value.",
+                                "type": "str",
+                                "version_added": "1.1.0",
+                                "version_added_collection": "adoc_test.testcoll"
+                            }
+                        },
+                        "description": "Nested return.",
+                        "returned": "success",
+                        "type": "dict"
+                    },
+                    "thing": {
+                        "description": "The thing.",
+                        "returned": "always",
+                        "sample": "abc123",
+                        "type": "str"
+                    }
+                }
+            },
+            "adoc_test.testcoll.subdir.nested": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "The FQCN gains the subdir component."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/subdir/nested.py",
+                    "has_action": false,
+                    "module": "nested",
+                    "options": {
+                        "x": {
+                            "description": "X.",
+                            "type": "int"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.subdir.nested",
+                    "short_description": "Lives in a subdirectory"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.timestamped": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "The date below becomes a datetime and cannot be JSON serialized."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/timestamped.py",
+                    "has_action": false,
+                    "module": "timestamped",
+                    "options": {
+                        "since": {
+                            "default": "2021-01-02",
+                            "description": "A date.",
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.timestamped",
+                    "short_description": "Contains an unquoted date"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "adoc_test.testcoll.with_action": {
+                "doc": {
+                    "collection": "adoc_test.testcoll",
+                    "description": [
+                        "This module has an action plugin, so has_action is true."
+                    ],
+                    "filename": "<ROOT>/ansible_collections/adoc_test/testcoll/plugins/modules/with_action.py",
+                    "has_action": true,
+                    "module": "with_action",
+                    "options": {
+                        "data": {
+                            "description": "Data.",
+                            "required": true,
+                            "type": "str"
+                        }
+                    },
+                    "plugin_name": "adoc_test.testcoll.with_action",
+                    "short_description": "Has a matching action plugin"
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            }
+        },
+        "netconf": {},
+        "role": {
+            "adoc_test.testcoll.role_main_spec": {
+                "collection": "adoc_test.testcoll",
+                "entry_points": {
+                    "main": {
+                        "description": [
+                            "Entry point from main.yml."
+                        ],
+                        "options": {
+                            "flag": {
+                                "description": "A flag.",
+                                "type": "bool"
+                            }
+                        },
+                        "short_description": "Spec lives in main.yml"
+                    }
+                },
+                "path": "<ROOT>/ansible_collections/adoc_test/testcoll"
+            },
+            "adoc_test.testcoll.role_with_argspec": {
+                "collection": "adoc_test.testcoll",
+                "entry_points": {
+                    "alternate": {
+                        "description": [
+                            "Another entry point."
+                        ],
+                        "options": {
+                            "path": {
+                                "description": "A path.",
+                                "type": "path"
+                            }
+                        },
+                        "short_description": "Second entry point"
+                    },
+                    "main": {
+                        "author": [
+                            "someone"
+                        ],
+                        "description": [
+                            "Long description of the role.",
+                            "Second paragraph."
+                        ],
+                        "options": {
+                            "count": {
+                                "default": 3,
+                                "description": "A count.",
+                                "no_log": false,
+                                "type": "int"
+                            },
+                            "name": {
+                                "description": [
+                                    "The name option.",
+                                    "Has two lines."
+                                ],
+                                "required": true,
+                                "type": "str"
+                            }
+                        },
+                        "short_description": "The main entry point"
+                    }
+                },
+                "path": "<ROOT>/ansible_collections/adoc_test/testcoll"
+            }
+        },
+        "shell": {},
+        "strategy": {},
+        "test": {
+            "adoc_test.testcoll.first_test": {
+                "error": "Missing documentation (or could not parse documentation): No documentation available for test plugin 'adoc_test.testcoll.first_test' in '<ROOT>/ansible_collections/adoc_test/testcoll/plugins/test/multitest.py'.."
+            },
+            "adoc_test.testcoll.second_test": {
+                "error": "Missing documentation (or could not parse documentation): No documentation available for test plugin 'adoc_test.testcoll.second_test' in '<ROOT>/ansible_collections/adoc_test/testcoll/plugins/test/multitest.py'.."
+            },
+            "ansible.builtin.boolean": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is a boolean value.",
+                        "This is the Jinja builtin test plugin 'boolean'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.boolean)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.boolean",
+                    "short_description": "Return true if the object is a boolean value."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.callable": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return whether the object is callable.",
+                        "This is the Jinja builtin test plugin 'callable'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.callable)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.callable",
+                    "short_description": "Return whether the object is callable."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.defined": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is defined.",
+                        "This is the Jinja builtin test plugin 'defined'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.defined)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.defined",
+                    "short_description": "Return true if the variable is defined."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.divisibleby": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if a variable is divisible by a number.",
+                        "This is the Jinja builtin test plugin 'divisibleby'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.divisibleby)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.divisibleby",
+                    "short_description": "Check if a variable is divisible by a number."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.eq": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a == b.",
+                        "This is the Jinja builtin test plugin 'eq'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.eq)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.eq",
+                    "short_description": "Same as a == b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.equalto": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a == b.",
+                        "This is the Jinja builtin test plugin 'equalto'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.equalto)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.equalto",
+                    "short_description": "Same as a == b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.escaped": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if the value is escaped.",
+                        "This is the Jinja builtin test plugin 'escaped'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.escaped)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.escaped",
+                    "short_description": "Check if the value is escaped."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.even": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is even.",
+                        "This is the Jinja builtin test plugin 'even'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.even)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.even",
+                    "short_description": "Return true if the variable is even."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.false": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is False.",
+                        "This is the Jinja builtin test plugin 'false'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.false)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.false",
+                    "short_description": "Return true if the object is False."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.filter": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if a filter exists by name.",
+                        "This is the Jinja builtin test plugin 'filter'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.filter)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.filter",
+                    "short_description": "Check if a filter exists by name."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.float": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is a float.",
+                        "This is the Jinja builtin test plugin 'float'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.float)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.float",
+                    "short_description": "Return true if the object is a float."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.ge": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a >= b.",
+                        "This is the Jinja builtin test plugin 'ge'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.ge)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.ge",
+                    "short_description": "Same as a >= b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.greaterthan": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a > b.",
+                        "This is the Jinja builtin test plugin 'greaterthan'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.greaterthan)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.greaterthan",
+                    "short_description": "Same as a > b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.gt": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a > b.",
+                        "This is the Jinja builtin test plugin 'gt'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.gt)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.gt",
+                    "short_description": "Same as a > b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.in": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if value is in seq.",
+                        "This is the Jinja builtin test plugin 'in'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.in)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.in",
+                    "short_description": "Check if value is in seq."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.integer": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is an integer.",
+                        "This is the Jinja builtin test plugin 'integer'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.integer)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.integer",
+                    "short_description": "Return true if the object is an integer."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.iterable": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if it's possible to iterate over an object.",
+                        "This is the Jinja builtin test plugin 'iterable'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.iterable)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.iterable",
+                    "short_description": "Check if it's possible to iterate over an object."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.le": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a <= b.",
+                        "This is the Jinja builtin test plugin 'le'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.le)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.le",
+                    "short_description": "Same as a <= b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.lessthan": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a < b.",
+                        "This is the Jinja builtin test plugin 'lessthan'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.lessthan)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.lessthan",
+                    "short_description": "Same as a < b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.lower": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is lowercased.",
+                        "This is the Jinja builtin test plugin 'lower'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.lower)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.lower",
+                    "short_description": "Return true if the variable is lowercased."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.lt": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a < b.",
+                        "This is the Jinja builtin test plugin 'lt'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.lt)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.lt",
+                    "short_description": "Same as a < b."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.mapping": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is a mapping.",
+                        "This is the Jinja builtin test plugin 'mapping'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.mapping)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.mapping",
+                    "short_description": "Return true if the object is a mapping."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.ne": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Same as a .",
+                        "This is the Jinja builtin test plugin 'ne'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.ne)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.ne",
+                    "short_description": "Same as a ."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.none": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is none.",
+                        "This is the Jinja builtin test plugin 'none'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.none)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.none",
+                    "short_description": "Return true if the variable is none."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.number": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is a number.",
+                        "This is the Jinja builtin test plugin 'number'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.number)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.number",
+                    "short_description": "Return true if the variable is a number."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.odd": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is odd.",
+                        "This is the Jinja builtin test plugin 'odd'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.odd)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.odd",
+                    "short_description": "Return true if the variable is odd."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.sameas": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if an object points to the same memory address than another object.",
+                        "This is the Jinja builtin test plugin 'sameas'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.sameas)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.sameas",
+                    "short_description": "Check if an object points to the same memory address than another object."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.sequence": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is a sequence.",
+                        "This is the Jinja builtin test plugin 'sequence'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.sequence)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.sequence",
+                    "short_description": "Return true if the variable is a sequence."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.string": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is a string.",
+                        "This is the Jinja builtin test plugin 'string'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.string)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.string",
+                    "short_description": "Return true if the object is a string."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.test": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Check if a test exists by name.",
+                        "This is the Jinja builtin test plugin 'test'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.test)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.test",
+                    "short_description": "Check if a test exists by name."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.true": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the object is True.",
+                        "This is the Jinja builtin test plugin 'true'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.true)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.true",
+                    "short_description": "Return true if the object is True."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.undefined": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Like :func:`defined` but the other way round.",
+                        "This is the Jinja builtin test plugin 'undefined'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.undefined)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.undefined",
+                    "short_description": "Like :func:`defined` but the other way round."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            },
+            "ansible.builtin.upper": {
+                "doc": {
+                    "collection": "ansible.builtin",
+                    "description": [
+                        "Return true if the variable is uppercased.",
+                        "This is the Jinja builtin test plugin 'upper'.",
+                        "See: U(https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.upper)"
+                    ],
+                    "filename": "",
+                    "plugin_name": "ansible.builtin.upper",
+                    "short_description": "Return true if the variable is uppercased."
+                },
+                "examples": null,
+                "metadata": null,
+                "return": null
+            }
+        },
+        "vars": {}
+    }
+}

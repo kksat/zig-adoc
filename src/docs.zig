@@ -22,17 +22,15 @@ pub const Error = error{
     /// Plugin resolution failed (missing): the plugin is skipped from the
     /// dump with a warning, like ansible-doc.
     NotFound,
-    /// Plugin was removed (tombstoned).
-    Removed,
-    /// A plugin failed and --no-fail-on-errors was not given: the whole
-    /// dump fails, like ansible-doc.
-    Failed,
 };
 
 pub const Entry = union(enum) {
     /// Full docs for the plugin.
     docs: Value,
-    /// Error description (--no-fail-on-errors mode).
+    /// Error description. Returned regardless of the caller's
+    /// fail-on-errors policy: strict callers (the fail-fast dump) turn it
+    /// into a hard failure, tolerant callers embed it as
+    /// `{"error": msg}` (ansible-doc --no-fail-on-errors).
     failed: []const u8,
 };
 
@@ -61,7 +59,7 @@ pub fn getPluginDocs(
     };
     const resolved = switch (resolve_result) {
         .resolved => |r| r,
-        .removed => |msg| return errEntry(a, opts, ptype, name, "{s}", .{msg}),
+        .removed => |msg| return errEntry(a, ptype, name, "{s}", .{msg}),
     };
 
     // Jinja2-builtin-only plugins have no backing file: ansible resolves
@@ -81,7 +79,7 @@ pub fn getPluginDocs(
     if (!std.mem.eql(u8, ext, ".py") and !std.mem.eql(u8, ext, ".yml") and !std.mem.eql(u8, ext, ".yaml")) {
         const base = lastSegment(resolved.fqcn);
         const adjacent = adjacentDocfile(a, io, docfile, base) orelse {
-            return errEntry(a, opts, ptype, name, "{s} cannot contain DOCUMENTATION nor does it have a companion documentation file", .{resolved.fqcn});
+            return errEntry(a, ptype, name, "{s} cannot contain DOCUMENTATION nor does it have a companion documentation file", .{resolved.fqcn});
         };
         docfile = adjacent;
     }
@@ -89,12 +87,12 @@ pub fn getPluginDocs(
     // Read docstrings.
     var strings: pydoc.Docstrings = blk: {
         const r = readDocstrings(a, scratch, io, docfile) catch {
-            return errEntry(a, opts, ptype, name, "Unable to read documentation file '{s}'", .{docfile});
+            return errEntry(a, ptype, name, "Unable to read documentation file '{s}'", .{docfile});
         };
         switch (r) {
             .strings => |s| break :blk s,
             .tokenize_error => |tok_err| {
-                return errEntry(a, opts, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, tok_err });
+                return errEntry(a, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, tok_err });
             },
         }
     };
@@ -107,7 +105,7 @@ pub fn getPluginDocs(
         doc = lit;
     } else if (strings.documentation.text) |text| {
         doc = yaml.parse(a, text) catch {
-            return errEntry(a, opts, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, yamlFailureText() });
+            return errEntry(a, ptype, name, "{s} plugin '{s}' did not contain a DOCUMENTATION attribute in '{s}': Unable to parse documentation in python file '{s}': {s}", .{ @tagName(ptype), name, docfile, docfile, yamlFailureText() });
         };
     }
 
@@ -139,10 +137,10 @@ pub fn getPluginDocs(
     }
 
     if (doc == null or doc.? == .null) {
-        return errEntry(a, opts, ptype, name, "No documentation available for {s} plugin '{s}' in '{s}'.", .{ @tagName(ptype), resolved.fqcn, docfile });
+        return errEntry(a, ptype, name, "No documentation available for {s} plugin '{s}' in '{s}'.", .{ @tagName(ptype), resolved.fqcn, docfile });
     }
     if (doc.?.asMap() == null) {
-        return errEntry(a, opts, ptype, name, "DOCUMENTATION for {s} is not a mapping", .{resolved.fqcn});
+        return errEntry(a, ptype, name, "DOCUMENTATION for {s} is not a mapping", .{resolved.fqcn});
     }
 
     const is_module = ptype == .module;
@@ -151,7 +149,7 @@ pub fn getPluginDocs(
     decorateVersions(a, doc.?, resolved.collection, is_module, false) catch return error.OutOfMemory;
     addFragments(a, scratch, io, registry, doc.?, docfile, is_module) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return errEntry(a, opts, ptype, name, "{s}", .{fragError(e)}),
+        else => return errEntry(a, ptype, name, "{s}", .{fragError(e)}),
     };
 
     // RETURN.
@@ -215,7 +213,7 @@ pub fn getPluginDocs(
     return .{ .docs = combined };
 }
 
-fn errEntry(a: Allocator, opts: Options, ptype: PluginType, name: []const u8, comptime fmt: []const u8, args: anytype) Error!Entry {
+fn errEntry(a: Allocator, ptype: PluginType, name: []const u8, comptime fmt: []const u8, args: anytype) Error!Entry {
     // ansible-doc (2.19+) falls back to a synthesized stub doc for Jinja2
     // builtin filter/test names whenever loading real documentation raises,
     // before any error reporting (DocCLI._get_plugin_docs_with_jinja2_builtins).
@@ -224,7 +222,6 @@ fn errEntry(a: Allocator, opts: Options, ptype: PluginType, name: []const u8, co
             return jinjaStub(a, ptype, name, desc);
         }
     }
-    if (!opts.no_fail_on_errors) return error.Failed;
     // doc.py: {'error': f"Missing documentation (or could not parse
     // documentation): {ex}."}
     const inner = std.fmt.allocPrint(a, fmt, args) catch return error.OutOfMemory;

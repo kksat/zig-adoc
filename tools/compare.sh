@@ -28,7 +28,10 @@ echo "ansible-home: $ANSIBLE_HOME"
 
 ANSIBLE_COLLECTIONS_PATH="$ROOT" ansible-doc --metadata-dump --no-fail-on-errors \
     > "$WORK/want.json" 2> "$WORK/want.err" || true
-./zig-out/bin/adoc --metadata-dump --no-fail-on-errors \
+# --allow-unsupported-core: the harness deliberately compares against
+# whatever ansible-core is installed (ANSIBLE_CORE_VERSION may override the
+# pin in setup-compare-env.sh); the version gate is for embedders.
+./zig-out/bin/adoc --metadata-dump --no-fail-on-errors --allow-unsupported-core \
     --collections-path "$ROOT" --ansible-home "$ANSIBLE_HOME" \
     > "$WORK/mine.json" 2> "$WORK/mine.err"
 

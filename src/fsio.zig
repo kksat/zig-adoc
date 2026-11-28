@@ -63,11 +63,16 @@ pub fn listDir(a: Allocator, io: std.Io, path: []const u8) ?[]DirEntry {
     return entries.toOwnedSlice(a) catch null;
 }
 
-/// Join path components with '/'.
+/// Join path components with '/'. Accepts any number of parts (callers
+/// historically passed exactly two; three-part joins used `join3`, which
+/// remains for compatibility).
 pub fn join(a: Allocator, parts: []const []const u8) []const u8 {
-    return std.mem.concat(a, u8, &.{
-        parts[0], "/", parts[1],
-    }) catch "";
+    var out: std.ArrayList(u8) = .empty;
+    for (parts, 0..) |p, i| {
+        if (i > 0) out.append(a, '/') catch return "";
+        out.appendSlice(a, p) catch return "";
+    }
+    return out.items;
 }
 
 pub fn join3(a: Allocator, p1: []const u8, p2: []const u8, p3: []const u8) []const u8 {

@@ -14,6 +14,9 @@ pub const roles = @import("roles.zig");
 pub const keywords = @import("keywords.zig");
 pub const jinja = @import("jinja.zig");
 pub const dump = @import("dump.zig");
+pub const query = @import("query.zig");
+pub const core = @import("core.zig");
+pub const ansible_home = @import("ansible_home.zig");
 
 test {
     _ = @import("value.zig");
@@ -26,4 +29,8 @@ test {
     _ = @import("roles.zig");
     _ = @import("keywords.zig");
     _ = @import("jinja.zig");
+    _ = @import("dump.zig");
+    _ = @import("query.zig");
+    _ = @import("core.zig");
+    _ = @import("ansible_home.zig");
 }

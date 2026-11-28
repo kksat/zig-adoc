@@ -18,6 +18,8 @@ const usage =
     \\                           package providing ansible.builtin plugins.
     \\  --no-fail-on-errors      Report errors inside the JSON instead of
     \\                           failing (mirrors the ansible-doc flag).
+    \\  --allow-unsupported-core Skip the ansible-core version check
+    \\                           (parity is pinned to a specific core line).
     \\  -h, --help               Show this help.
     \\
 ;
@@ -28,6 +30,9 @@ const Options = struct {
     collections_path: ?[]const u8 = null,
     ansible_home: ?[]const u8 = null,
     no_fail_on_errors: bool = false,
+    /// Skip the ansible-core version check (for the comparison harness,
+    /// which deliberately runs against other core versions).
+    allow_unsupported_core: bool = false,
 };
 
 const NextArg = enum { collections_path, ansible_home, list_type };
@@ -64,6 +69,8 @@ pub fn main(init: std.process.Init) !void {
             opts.dump = true;
         } else if (std.mem.eql(u8, arg, "--no-fail-on-errors")) {
             opts.no_fail_on_errors = true;
+        } else if (std.mem.eql(u8, arg, "--allow-unsupported-core")) {
+            opts.allow_unsupported_core = true;
         } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             try std.Io.File.stdout().writeStreamingAll(init.io, usage);
             return;
@@ -151,11 +158,14 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
         }
     }
 
+    var stats_out: adoc.dump.Stats = .{};
     const env = adoc.dump.Env{
         .a = a,
         .io = io,
         .ansible_home = home,
         .collections_paths = roots.items,
+        .check_core_version = !opts.allow_unsupported_core,
+        .stats = &stats_out,
     };
     const dump_opts = adoc.dump.Options{ .no_fail_on_errors = opts.no_fail_on_errors };
 
@@ -166,14 +176,23 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
         // stays bounded by the extraction window instead of the catalog.
         var out_buf: [64 * 1024]u8 = undefined;
         var fw = std.Io.File.stdout().writer(io, &out_buf);
-        adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
+        const stats = adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
+            error.UnsupportedCore => {
+                printUnsupportedCore(a, io, home);
+                return error.DumpFailed;
+            },
+            error.Cancelled => {
+                std.debug.print("error: dump cancelled\n", .{});
+                return error.DumpFailed;
+            },
             else => {
                 std.debug.print("error: writing the dump failed\n", .{});
                 return error.DumpFailed;
             },
         };
         try fw.interface.flush();
+        reportStats(stats);
         return;
     }
 
@@ -182,7 +201,7 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
     // only prints at the very end). Stage the stream in a temp file and
     // splice it to stdout on success, so memory stays bounded either way.
     var tmp_buf: [128]u8 = undefined;
-    const tmp_path = makeTempPath(io, &tmp_buf);
+    const tmp_path = makeTempPath(io, init.environ_map, &tmp_buf);
     const file = std.Io.Dir.createFileAbsolute(io, tmp_path, .{}) catch |e| switch (e) {
         else => {
             std.debug.print("error: cannot create temp file {s}: {s}\n", .{ tmp_path, @errorName(e) });
@@ -193,10 +212,23 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
     {
         var out_buf: [64 * 1024]u8 = undefined;
         var fw = file.writer(io, &out_buf);
-        adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
+        const stats = adoc.dump.writeDumpTo(env, dump_opts, &fw.interface) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Failed => {
-                std.debug.print("error: a plugin failed and --no-fail-on-errors was not given\n", .{});
+                if (stats_out.first_failure) |f| {
+                    std.debug.print("error: {s} plugin '{s}' failed: {s}\n", .{ f.section, f.name, f.message });
+                    std.debug.print("error: --no-fail-on-errors was not given\n", .{});
+                } else {
+                    std.debug.print("error: a plugin failed and --no-fail-on-errors was not given\n", .{});
+                }
+                return error.DumpFailed;
+            },
+            error.UnsupportedCore => {
+                printUnsupportedCore(a, io, home);
+                return error.DumpFailed;
+            },
+            error.Cancelled => {
+                std.debug.print("error: dump cancelled\n", .{});
                 return error.DumpFailed;
             },
             else => {
@@ -205,8 +237,8 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
             },
         };
         try fw.interface.flush();
-    }
-    file.close(io);
+        _ = stats;
+    }    file.close(io);
 
     // Success: splice the staged file to stdout.
     const rf = std.Io.Dir.openFileAbsolute(io, tmp_path, .{}) catch |e| switch (e) {
@@ -225,13 +257,44 @@ fn runDump(init: std.process.Init, opts: *Options) !void {
         return error.DumpFailed;
     };
     try fw.interface.flush();
+    reportStats(stats_out);
 }
 
-/// Unique path under /tmp for the fail-fast staging file.
-fn makeTempPath(io: std.Io, buf: []u8) []const u8 {
+/// Unique path in the platform temp directory for the fail-fast staging
+/// file (TMPDIR/TEMP/TMP, falling back to /tmp — the old hardcoded /tmp
+/// made manual verification impossible on Windows).
+fn makeTempPath(io: std.Io, environ: *std.process.Environ.Map, buf: []u8) []const u8 {
     var rnd: [8]u8 = undefined;
     io.random(&rnd);
-    return std.fmt.bufPrint(buf, "/tmp/adoc-dump-{x}.json", .{
+    const base = tempDir(environ);
+    return std.fmt.bufPrint(buf, "{s}/adoc-dump-{x}.json", .{
+        base,
         std.mem.readInt(u64, &rnd, .little),
     }) catch "/tmp/adoc-dump.json";
+}
+
+fn tempDir(environ: *std.process.Environ.Map) []const u8 {
+    for ([_][]const u8{ "TMPDIR", "TEMP", "TMP" }) |name| {
+        if (environ.get(name)) |v| {
+            if (v.len > 0) return v;
+        }
+    }
+    return "/tmp";
+}
+
+fn printUnsupportedCore(a: std.mem.Allocator, io: std.Io, home: []const u8) void {
+    if (adoc.core.probe(a, io, home) catch null) |v| {
+        std.debug.print("error: ansible-core {s} at '{s}' is not on the parity-supported line (ansible-core {d}.{d}.x); pass --allow-unsupported-core to override\n", .{ v.raw, home, adoc.core.pinned.major, adoc.core.pinned.minor });
+    } else {
+        std.debug.print("error: cannot determine the ansible-core version at '{s}'; pass --allow-unsupported-core to override\n", .{home});
+    }
+}
+
+/// Warn about skipped/errored plugins like ansible-doc's stderr output
+/// (counts only — the per-plugin warning lines are a documented
+/// deviation).
+fn reportStats(stats: adoc.dump.Stats) void {
+    if (stats.errored > 0 or stats.skipped > 0) {
+        std.debug.print("warning: {d} plugins errored, {d} skipped, {d} emitted\n", .{ stats.errored, stats.skipped, stats.emitted });
+    }
 }
