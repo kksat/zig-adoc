@@ -1,0 +1,39 @@
+name: setup-zig
+description: >-
+  Install a pinned Zig toolchain straight from ziglang.org. Uses the
+  target-first tarball naming introduced with 0.17
+  (zig-x86_64-linux-0.17.1.tar.xz), which the setup-zig marketplace
+  actions do not handle yet.
+inputs:
+  version:
+    description: Zig version to install (e.g. 0.17.1)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: install zig (posix)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)   target=x86_64-linux ;;
+          Linux-ARM64) target=aarch64-linux ;;
+          macOS-X64)   target=x86_64-macos ;;
+          macOS-ARM64) target=aarch64-macos ;;
+          *) echo "unsupported runner: ${RUNNER_OS}-${RUNNER_ARCH}" >&2; exit 1 ;;
+        esac
+        curl -fsSL "https://ziglang.org/download/${{ inputs.version }}/zig-${target}-${{ inputs.version }}.tar.xz" \
+          -o "$RUNNER_TEMP/zig.tar.xz"
+        tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/zig-${target}-${{ inputs.version }}" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/zig-${target}-${{ inputs.version }}/zig" version
+    - name: install zig (windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $target = "x86_64-windows"
+        $url = "https://ziglang.org/download/${{ inputs.version }}/zig-$target-${{ inputs.version }}.zip"
+        Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\zig.zip"
+        Expand-Archive "$env:RUNNER_TEMP\zig.zip" -DestinationPath "$env:RUNNER_TEMP"
+        Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\zig-$target-${{ inputs.version }}"
+        & "$env:RUNNER_TEMP\zig-$target-${{ inputs.version }}\zig.exe" version

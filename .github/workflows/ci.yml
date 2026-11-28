@@ -26,7 +26,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v1
+      - uses: ./.github/actions/setup-zig
         with:
           version: 0.17.1
       - name: zig build test
@@ -45,7 +45,7 @@ jobs:
       ANSIBLE_CORE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.ansible_core_version || '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v1
+      - uses: ./.github/actions/setup-zig
         with:
           version: 0.17.1
       - uses: actions/setup-python@v5
