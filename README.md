@@ -24,15 +24,45 @@ using `community.general` and a generated collection exercising edge cases.
 
 ## Status
 
-Early development. See `docs/` for the recorded `--metadata-dump` semantics
-and the parity plan.
+Complete for the pinned reference version, with **byte-identical output**:
+`zig build compare` runs real `ansible-doc --metadata-dump` (pinned
+ansible-core 2.18.20) against `adoc --metadata-dump` over community.general
+11.4.0, a generated edge-case collection (redirects, tombstones, sidecar
+docs, fragment variables, roles, error paths), and the full ansible.builtin
+set — and requires the outputs to match byte for byte (~8 MB of JSON).
+
+Components:
+
+- `value.zig` — arena value model + the exact `json.dumps(sort_keys=True,
+  indent=4, ensure_ascii=True)` serializer, including Python float `repr`
+  and datetime → ISO behavior;
+- `yaml.zig` — PyYAML-compatible YAML 1.1 subset parser (block/flow, all
+  scalar styles, anchors/aliases, merge keys, the YAML 1.1 resolution
+  quirks), differential-tested against PyYAML on a 169-case corpus
+  including real collection DOCUMENTATION strings;
+- `pydoc.zig` — static `ast`-semantics docstring/literal extraction;
+- `collections.zig` / `plugins.zig` — collection discovery, plugin
+  enumeration (incl. static `filters()`/`tests()` extraction for jinja2
+  types), `plugin_routing` redirects/tombstones;
+- `docs.zig` — fragment resolution and merging, version/collection
+  decoration, `has_action`, sidecar docs;
+- `roles.zig` / `keywords.zig` — role argument specs and vendored keyword
+  data.
+
+Known deviations (see `docs/parity.md`): error-entry message tails embed
+PyYAML-internal reprs that we approximate, and a few parser leniencies for
+invalid input. Valid collections compare byte-identically.
+
+See `docs/zals-integration.md` for the proposed zals integration.
 
 ## Usage
 
 ```
 zig build test            # unit tests
 zig build                 # build the adoc CLI
-adoc --metadata-dump      # print the metadata dump JSON
+zig build compare         # parity gate vs pinned ansible-doc (network on first run)
+
+adoc --metadata-dump   --collections-path ~/.ansible/collections   --ansible-home <path-to-ansible-package>
 ```
 
 ## License

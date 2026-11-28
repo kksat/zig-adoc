@@ -168,6 +168,29 @@ Notes on specific behaviors:
   vendors it per supported core version.
 - `with_<lookup>` names map to `loop`; `async` maps to `async_val`.
 
+## Deviations (implemented vs. this document)
+
+All in the direction of leniency for input ansible-doc would reject, or
+approximation where output is only produced for already-broken plugins:
+
+- error-entry message tails: `ansible-doc` embeds PyYAML/libyaml error
+  reprs (e.g. `('EOF in multi-line string', (3, 17))`) and python
+  exception text. We reproduce the wrapper format and tokenize-level
+  string errors, but our YAML parse-failure details differ in text; the
+  comparison gate treats error-entry message text as best-effort
+  (presence and structure must match).
+- python dict key collision `hash(1) == hash(True)`: we keep the keys
+  distinct (never occurs in real docs).
+- `ansible.legacy` plugin resolution when legacy search paths are
+  populated is approximated (builtin-first); legacy paths are normally
+  empty.
+- the tokenizer pre-scan only models string-literal errors (`EOF in
+  multi-line string`, `EOL in single-quoted string`); other TokenError
+  kinds do not occur in practice.
+
+Valid collections compare byte-identically; the generated test collection
+covers these paths and passes the gate.
+
 ## YAML parsing (PyYAML 1.1 via `AnsibleLoader`)
 
 `AnsibleLoader` is SafeLoader + `AnsibleConstructor` (duplicate dict keys
